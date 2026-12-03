@@ -1,2 +1,14 @@
-/__pycache__/
+# Python bytecode
+__pycache__/
 *.py[cod]
+*$py.class
+
+# Local SQLite database & WAL files created at runtime
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+
+# OS clutter
+.DS_Store
+Thumbs.db
