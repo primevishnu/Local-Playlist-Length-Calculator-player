@@ -1,0 +1,697 @@
+/* ==========================================================================
+   Persistence Layer: Handle Cache, SQLite REST Driver & IndexedDB Fallback
+   ========================================================================== */
+
+const HandleStore = {
+    _open() {
+        return new Promise((res, rej) => {
+            if (!window.indexedDB) return rej(new Error('no-idb'));
+            const req = indexedDB.open('PlaylistAnalyzerHandles', 1);
+            req.onupgradeneeded = () => {
+                if (!req.result.objectStoreNames.contains('handles')) req.result.createObjectStore('handles');
+            };
+            req.onsuccess = () => res(req.result);
+            req.onerror = () => rej(req.error);
+        });
+    },
+    async get(key) {
+        try {
+            const db = await this._open();
+            return await new Promise(res => {
+                const r = db.transaction('handles', 'readonly').objectStore('handles').get(key);
+                r.onsuccess = () => res(r.result || null);
+                r.onerror = () => res(null);
+            });
+        } catch {
+            return null;
+        }
+    },
+    async set(key, handle) {
+        if (!handle) return;
+        try {
+            const db = await this._open();
+            await new Promise(res => {
+                const tx = db.transaction('handles', 'readwrite');
+                tx.objectStore('handles').put(handle, key);
+                tx.oncomplete = () => res();
+                tx.onerror = () => res();
+            });
+        } catch {}
+    },
+    async del(key) {
+        try {
+            const db = await this._open();
+            await new Promise(res => {
+                const tx = db.transaction('handles', 'readwrite');
+                tx.objectStore('handles').delete(key);
+                tx.oncomplete = () => res();
+                tx.onerror = () => res();
+            });
+        } catch {}
+    }
+};
+
+const SqliteDriver = {
+    mode: 'sqlite',
+    async _req(url, opts = {}) {
+        const headers = { 'X-Requested-With': 'PlaylistAnalyzer', ...(opts.headers || {}) };
+        if (opts.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
+        const r = await fetch(url, { ...opts, headers });
+        if (!r.ok) {
+            let msg = `HTTP ${r.status}`;
+            try { const j = await r.json(); if (j.error) msg = j.error; } catch {}
+            throw new Error(msg);
+        }
+        return r.json();
+    },
+    async bootstrap() { return this._req('/api/bootstrap'); },
+    async putSettings(updates) { return (await this._req('/api/settings', { method: 'PUT', body: JSON.stringify(updates) })).settings; },
+    async listPlaylists() { return (await this._req('/api/playlists')).playlists; },
+    async getPlaylist(id) {
+        const r = await fetch('/api/playlist?id=' + encodeURIComponent(id));
+        if (r.status === 404) return null;
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.json();
+    },
+    async upsertPlaylist(payload) { return this._req('/api/playlist/upsert', { method: 'POST', body: JSON.stringify(payload) }); },
+    async patchPlaylist(id, patch) { return this._req('/api/playlist', { method: 'PATCH', body: JSON.stringify({ id, ...patch }) }); },
+    async deletePlaylist(id, includeSessions = false) {
+        return this._req(`/api/playlist?id=${encodeURIComponent(id)}&includeSessions=${includeSessions ? 1 : 0}`, { method: 'DELETE' });
+    },
+    async resetPlaylist(id) { return this._req('/api/playlist/reset', { method: 'POST', body: JSON.stringify({ id }) }); },
+    async patchVideos(playlistId, updates) { return this._req('/api/videos', { method: 'PATCH', body: JSON.stringify({ playlistId, updates }) }); },
+    async addBookmark(bm) { return (await this._req('/api/bookmarks', { method: 'POST', body: JSON.stringify(bm) })).bookmark; },
+    async deleteBookmark(id) { return this._req('/api/bookmark?id=' + encodeURIComponent(id), { method: 'DELETE' }); },
+    async addSession(sess) { return (await this._req('/api/sessions', { method: 'POST', body: JSON.stringify(sess) })).session; },
+    async listSessions(playlistId = null, limit = 250) {
+        const q = new URLSearchParams({ limit: String(limit) });
+        if (playlistId) q.set('playlistId', playlistId);
+        return (await this._req('/api/sessions?' + q)).sessions;
+    },
+    async deleteSession(id) { return this._req('/api/session?id=' + encodeURIComponent(id), { method: 'DELETE' }); },
+    async getDbStats() { return this._req('/api/db/stats'); },
+    async exportAll() { return this._req('/api/db/export'); },
+    async importAll(data, merge = true) { return this._req('/api/db/import', { method: 'POST', body: JSON.stringify({ data, merge }) }); },
+    async vacuum() { return this._req('/api/db/vacuum', { method: 'POST', body: '{}' }); },
+    async clearAll() { return this._req('/api/db/clear', { method: 'POST', body: '{}' }); }
+};
+
+const IdbDriver = {
+    mode: 'indexeddb',
+    _db: null,
+    _useMem: false,
+    _mem: { settings: new Map(), playlists: new Map(), videos: new Map(), bookmarks: [], sessions: [], nextBm: 1, nextSess: 1 },
+    async _open() {
+        if (this._useMem) return null;
+        if (this._db) return this._db;
+        try {
+            this._db = await new Promise((res, rej) => {
+                if (!window.indexedDB) return rej(new Error('no-idb'));
+                const req = indexedDB.open('PlaylistAnalyzerDB', 1);
+                req.onupgradeneeded = () => {
+                    const db = req.result;
+                    if (!db.objectStoreNames.contains('app_settings')) db.createObjectStore('app_settings', { keyPath: 'key' });
+                    if (!db.objectStoreNames.contains('playlists')) db.createObjectStore('playlists', { keyPath: 'id' });
+                    if (!db.objectStoreNames.contains('videos')) {
+                        const vs = db.createObjectStore('videos', { keyPath: ['playlistId', 'path'] });
+                        vs.createIndex('by_playlist', 'playlistId', { unique: false });
+                    }
+                    if (!db.objectStoreNames.contains('bookmarks')) {
+                        const bs = db.createObjectStore('bookmarks', { keyPath: 'id', autoIncrement: true });
+                        bs.createIndex('by_playlist', 'playlistId', { unique: false });
+                    }
+                    if (!db.objectStoreNames.contains('watch_sessions')) {
+                        const ss = db.createObjectStore('watch_sessions', { keyPath: 'id', autoIncrement: true });
+                        ss.createIndex('by_playlist', 'playlistId', { unique: false });
+                        ss.createIndex('by_date', 'dateIso', { unique: false });
+                    }
+                };
+                req.onsuccess = () => res(req.result);
+                req.onerror = () => rej(req.error);
+            });
+            return this._db;
+        } catch {
+            this._useMem = true;
+            return null;
+        }
+    },
+    async _all(storeName, idxName, key) {
+        const db = await this._open();
+        if (!db) {
+            if (storeName === 'app_settings') return [...this._mem.settings.values()];
+            if (storeName === 'playlists') return [...this._mem.playlists.values()];
+            if (storeName === 'videos') {
+                const rows = [...this._mem.videos.values()];
+                return idxName === 'by_playlist' ? rows.filter(r => r.playlistId === key) : rows;
+            }
+            if (storeName === 'bookmarks') return idxName === 'by_playlist' ? this._mem.bookmarks.filter(r => r.playlistId === key) : [...this._mem.bookmarks];
+            if (storeName === 'watch_sessions') return idxName === 'by_playlist' ? this._mem.sessions.filter(r => r.playlistId === key) : [...this._mem.sessions];
+            return [];
+        }
+        return new Promise((res, rej) => {
+            const st = db.transaction(storeName, 'readonly').objectStore(storeName);
+            const req = idxName ? st.index(idxName).getAll(key) : st.getAll();
+            req.onsuccess = () => res(req.result || []);
+            req.onerror = () => rej(req.error);
+        });
+    },
+    async _tx(storeNames, mode, fn) {
+        const db = await this._open();
+        if (!db) {
+            const m = this._mem;
+            const makeSt = sn => ({
+                get: k => ({
+                    result: sn === 'playlists' ? m.playlists.get(k)
+                        : sn === 'videos' ? m.videos.get(k[0] + '\0' + k[1])
+                        : sn === 'watch_sessions' ? m.sessions.find(x => x.id === k)
+                        : undefined,
+                    _mem: true
+                }),
+                put: obj => {
+                    if (sn === 'app_settings') m.settings.set(obj.key, obj);
+                    else if (sn === 'playlists') m.playlists.set(obj.id, obj);
+                    else if (sn === 'videos') m.videos.set(obj.playlistId + '\0' + obj.path, obj);
+                },
+                add: obj => {
+                    if (sn === 'bookmarks') { const id = m.nextBm++; m.bookmarks.push({ ...obj, id }); return { result: id, _mem: true }; }
+                    if (sn === 'watch_sessions') { const id = m.nextSess++; m.sessions.push({ ...obj, id }); return { result: id, _mem: true }; }
+                    return { result: undefined, _mem: true };
+                },
+                delete: k => {
+                    if (sn === 'playlists') m.playlists.delete(k);
+                    else if (sn === 'videos') m.videos.delete(k[0] + '\0' + k[1]);
+                    else if (sn === 'bookmarks') m.bookmarks = m.bookmarks.filter(x => x.id !== k);
+                    else if (sn === 'watch_sessions') m.sessions = m.sessions.filter(x => x.id !== k);
+                },
+                clear: () => {
+                    if (sn === 'app_settings') m.settings.clear();
+                    else if (sn === 'playlists') m.playlists.clear();
+                    else if (sn === 'videos') m.videos.clear();
+                    else if (sn === 'bookmarks') m.bookmarks = [];
+                    else if (sn === 'watch_sessions') m.sessions = [];
+                },
+                getAll: () => ({ result: sn === 'bookmarks' ? [...m.bookmarks] : sn === 'watch_sessions' ? [...m.sessions] : [], _mem: true }),
+                index: () => ({
+                    getAllKeys: pid => ({
+                        result: sn === 'videos' ? [...m.videos.values()].filter(v => v.playlistId === pid).map(v => [v.playlistId, v.path])
+                            : sn === 'bookmarks' ? m.bookmarks.filter(b => b.playlistId === pid).map(b => b.id)
+                            : m.sessions.filter(s => s.playlistId === pid).map(s => s.id),
+                        _mem: true
+                    }),
+                    getAll: pid => ({
+                        result: sn === 'videos' ? [...m.videos.values()].filter(v => v.playlistId === pid) : [],
+                        _mem: true
+                    })
+                })
+            });
+            return await fn({ objectStore: makeSt });
+        }
+        return new Promise((res, rej) => {
+            const tx = db.transaction(storeNames, mode);
+            let out;
+            Promise.resolve(fn(tx)).then(v => { out = v; }).catch(err => { try { tx.abort(); } catch {} rej(err); });
+            tx.oncomplete = () => res(out);
+            tx.onerror = () => rej(tx.error || new Error('Transaction error'));
+            tx.onabort = () => rej(tx.error || new Error('Transaction aborted'));
+        });
+    },
+    _reqP(req) {
+        if (req && req._mem) return Promise.resolve(req.result);
+        return new Promise((res, rej) => { req.onsuccess = () => res(req.result); req.onerror = () => rej(req.error); });
+    },
+    async getSettings() {
+        const rows = await this._all('app_settings');
+        const out = {};
+        rows.forEach(r => { out[r.key] = r.value; });
+        return out;
+    },
+    async putSettings(updates) {
+        const ts = Date.now();
+        await this._tx(['app_settings'], 'readwrite', tx => {
+            const st = tx.objectStore('app_settings');
+            Object.entries(updates).forEach(([key, value]) => st.put({ key, value, updatedAt: ts }));
+        });
+        return this.getSettings();
+    },
+    async listPlaylists() {
+        const [pls, vids, bms, sess] = await Promise.all([
+            this._all('playlists'), this._all('videos'), this._all('bookmarks'), this._all('watch_sessions')
+        ]);
+        const vByP = new Map(), bByP = new Map(), sByP = new Map();
+        vids.forEach(v => { if (!vByP.has(v.playlistId)) vByP.set(v.playlistId, []); vByP.get(v.playlistId).push(v); });
+        bms.forEach(b => bByP.set(b.playlistId, (bByP.get(b.playlistId) || 0) + 1));
+        sess.forEach(s => {
+            const cur = sByP.get(s.playlistId) || { c: 0, real: 0 };
+            cur.c++; cur.real += s.realSeconds || 0;
+            sByP.set(s.playlistId, cur);
+        });
+        return pls.map(p => {
+            const pv = vByP.get(p.id) || [];
+            const ps = sByP.get(p.id) || { c: 0, real: 0 };
+            return {
+                ...p,
+                videoCount: pv.length || p.videoCount || 0,
+                watchedCount: pv.filter(v => v.watched).length,
+                watchedSec: pv.reduce((a, v) => a + (v.watched ? v.duration : 0), 0),
+                totalDuration: pv.length ? pv.reduce((a, v) => a + v.duration, 0) : (p.totalDuration || 0),
+                notesCount: pv.filter(v => (v.notes || '').trim()).length,
+                starredCount: pv.filter(v => v.starred).length,
+                customSpeedCount: pv.filter(v => v.customSpeed > 0).length,
+                bookmarkCount: bByP.get(p.id) || 0,
+                sessionCount: ps.c,
+                realWatchSec: ps.real
+            };
+        }).sort((a, b) => (b.lastOpenedAt || 0) - (a.lastOpenedAt || 0));
+    },
+    async getPlaylist(id) {
+        const db = await this._open();
+        const p = db ? await this._reqP(db.transaction('playlists', 'readonly').objectStore('playlists').get(id)) : this._mem.playlists.get(id);
+        if (!p) return null;
+        const [videos, bookmarks, sessions] = await Promise.all([
+            this._all('videos', 'by_playlist', id),
+            this._all('bookmarks', 'by_playlist', id),
+            this._all('watch_sessions', 'by_playlist', id)
+        ]);
+        videos.sort((a, b) => (a.order || 0) - (b.order || 0));
+        bookmarks.sort((a, b) => collator.compare(a.videoPath, b.videoPath) || a.timeSec - b.timeSec);
+        sessions.sort((a, b) => (b.endedAt || 0) - (a.endedAt || 0));
+        return { playlist: p, videos, bookmarks, sessions: sessions.slice(0, 200) };
+    },
+    async upsertPlaylist(payload) {
+        const pid = String(payload.id || payload.root || '').trim();
+        const ts = Date.now();
+        const existing = await this.getPlaylist(pid);
+        const prevMap = new Map((existing?.videos || []).map(v => [v.path, v]));
+        const prevP = existing?.playlist;
+        const videos = (payload.videos || []).map((v, i) => {
+            const prev = prevMap.get(v.path);
+            const pos = 'pos' in v ? +v.pos : (prev?.pos || 0);
+            return {
+                playlistId: pid,
+                path: v.path,
+                order: v.order || i + 1,
+                section: v.section || '',
+                name: v.name || '',
+                title: v.title || '',
+                ext: v.ext || '',
+                duration: +v.duration || 0,
+                width: +v.width || 0,
+                height: +v.height || 0,
+                size: +v.size || 0,
+                uploader: v.uploader || '',
+                date: v.date || '',
+                plIndex: +v.plIndex || 0,
+                hasInfo: !!v.hasInfo,
+                dupOf: v.dupOf ?? null,
+                source: v.source || 'video',
+                watched: 'watched' in v ? !!v.watched : !!prev?.watched,
+                watchedAt: 'watchedAt' in v ? v.watchedAt : (prev?.watchedAt || null),
+                pos,
+                maxPos: Math.max(+v.maxPos || 0, prev?.maxPos || 0, pos),
+                playCount: 'playCount' in v ? +v.playCount : (prev?.playCount || 0),
+                watchSeconds: 'watchSeconds' in v ? +v.watchSeconds : (prev?.watchSeconds || 0),
+                customSpeed: 'customSpeed' in v ? v.customSpeed : (prev?.customSpeed ?? null),
+                starred: 'starred' in v ? !!v.starred : !!prev?.starred,
+                notes: 'notes' in v ? String(v.notes || '') : (prev?.notes || ''),
+                lastPlayedAt: 'lastPlayedAt' in v ? v.lastPlayedAt : (prev?.lastPlayedAt || null),
+                updatedAt: ts
+            };
+        });
+        const pl = {
+            id: pid,
+            root: payload.root || pid,
+            videoCount: videos.length,
+            totalDuration: videos.reduce((s, v) => s + v.duration, 0),
+            totalSize: videos.reduce((s, v) => s + v.size, 0),
+            sections: payload.sections || [],
+            speed: prevP ? prevP.speed : (payload.speed ?? null),
+            planMins: prevP ? prevP.planMins : (payload.planMins ?? null),
+            planDays: prevP ? prevP.planDays : (payload.planDays ?? null),
+            planStart: prevP ? prevP.planStart : (payload.planStart ?? null),
+            planTarget: prevP ? prevP.planTarget : (payload.planTarget ?? null),
+            notes: prevP ? (prevP.notes || '') : (payload.notes || ''),
+            createdAt: prevP?.createdAt || ts,
+            updatedAt: ts,
+            lastOpenedAt: ts
+        };
+        await this._tx(['playlists', 'videos'], 'readwrite', async tx => {
+            tx.objectStore('playlists').put(pl);
+            const vs = tx.objectStore('videos');
+            const oldKeys = await this._reqP(vs.index('by_playlist').getAllKeys(pid));
+            const keep = new Set(videos.map(v => v.path));
+            oldKeys.forEach(k => { if (!keep.has(k[1])) vs.delete(k); });
+            videos.forEach(v => vs.put(v));
+        });
+        return this.getPlaylist(pid);
+    },
+    async patchPlaylist(id, patch) {
+        const cur = await this.getPlaylist(id);
+        if (!cur) return null;
+        const next = { ...cur.playlist, ...patch, updatedAt: Date.now() };
+        await this._tx(['playlists'], 'readwrite', tx => tx.objectStore('playlists').put(next));
+        return this.getPlaylist(id);
+    },
+    async deletePlaylist(id, includeSessions = false) {
+        const stores = includeSessions ? ['playlists', 'videos', 'bookmarks', 'watch_sessions'] : ['playlists', 'videos', 'bookmarks'];
+        await this._tx(stores, 'readwrite', async tx => {
+            tx.objectStore('playlists').delete(id);
+            for (const sn of stores.slice(1)) {
+                const st = tx.objectStore(sn);
+                const keys = await this._reqP(st.index('by_playlist').getAllKeys(id));
+                keys.forEach(k => st.delete(k));
+            }
+        });
+        return { ok: true };
+    },
+    async resetPlaylist(id) {
+        const ts = Date.now();
+        await this._tx(['playlists', 'videos'], 'readwrite', async tx => {
+            const vs = tx.objectStore('videos');
+            const rows = await this._reqP(vs.index('by_playlist').getAll(id));
+            rows.forEach(v => vs.put({ ...v, watched: false, watchedAt: null, pos: 0, maxPos: 0, updatedAt: ts }));
+            const ps = tx.objectStore('playlists');
+            const p = await this._reqP(ps.get(id));
+            if (p) ps.put({ ...p, updatedAt: ts });
+        });
+        return { ok: true };
+    },
+    async patchVideos(playlistId, updates) {
+        if (!updates?.length) return { ok: true, changed: 0 };
+        const ts = Date.now();
+        let changed = 0;
+        await this._tx(['playlists', 'videos'], 'readwrite', async tx => {
+            const vs = tx.objectStore('videos');
+            for (const u of updates) {
+                const cur = await this._reqP(vs.get([playlistId, u.path]));
+                if (!cur) continue;
+                const next = { ...cur, updatedAt: ts };
+                if ('watched' in u) {
+                    next.watched = !!u.watched;
+                    next.watchedAt = u.watchedAt !== undefined ? u.watchedAt : (next.watched ? ts : null);
+                }
+                if ('pos' in u) { next.pos = +u.pos || 0; next.maxPos = Math.max(next.maxPos || 0, next.pos); }
+                if ('maxPos' in u) next.maxPos = Math.max(next.maxPos || 0, +u.maxPos || 0);
+                if ('customSpeed' in u) next.customSpeed = u.customSpeed;
+                if ('starred' in u) next.starred = !!u.starred;
+                if ('notes' in u) next.notes = String(u.notes || '');
+                if ('playCountDelta' in u) next.playCount = (next.playCount || 0) + (+u.playCountDelta || 0);
+                if ('watchSecondsDelta' in u) next.watchSeconds = (next.watchSeconds || 0) + (+u.watchSecondsDelta || 0);
+                if ('lastPlayedAt' in u) next.lastPlayedAt = u.lastPlayedAt;
+                vs.put(next);
+                changed++;
+            }
+            if (changed) {
+                const ps = tx.objectStore('playlists');
+                const p = await this._reqP(ps.get(playlistId));
+                if (p) ps.put({ ...p, updatedAt: ts });
+            }
+        });
+        return { ok: true, changed };
+    },
+    async addBookmark(bm) {
+        const item = { playlistId: bm.playlistId, videoPath: bm.videoPath, timeSec: +bm.timeSec || 0, label: String(bm.label || '').trim(), createdAt: Date.now() };
+        const id = await this._tx(['bookmarks'], 'readwrite', tx => this._reqP(tx.objectStore('bookmarks').add(item)));
+        return { ...item, id };
+    },
+    async deleteBookmark(id) {
+        await this._tx(['bookmarks'], 'readwrite', tx => tx.objectStore('bookmarks').delete(+id));
+        return { ok: true };
+    },
+    async addSession(s) {
+        const endedAt = s.endedAt || Date.now();
+        const item = {
+            playlistId: s.playlistId,
+            videoPath: s.videoPath,
+            videoTitle: s.videoTitle || '',
+            startedAt: s.startedAt || endedAt - Math.round((s.realSeconds || 0) * 1000),
+            endedAt,
+            realSeconds: Math.max(0, +s.realSeconds || 0),
+            contentSeconds: Math.max(0, +s.contentSeconds || 0),
+            avgSpeed: +s.avgSpeed || 1,
+            completed: !!s.completed,
+            dateIso: s.dateIso || iso(new Date(endedAt))
+        };
+        const id = await this._tx(['watch_sessions', 'videos'], 'readwrite', async tx => {
+            const sid = await this._reqP(tx.objectStore('watch_sessions').add(item));
+            const vs = tx.objectStore('videos');
+            const cur = await this._reqP(vs.get([item.playlistId, item.videoPath]));
+            if (cur) {
+                vs.put({
+                    ...cur,
+                    watchSeconds: (cur.watchSeconds || 0) + item.contentSeconds,
+                    lastPlayedAt: Math.max(cur.lastPlayedAt || 0, endedAt),
+                    updatedAt: Date.now()
+                });
+            }
+            return sid;
+        });
+        return { ...item, id };
+    },
+    async listSessions(playlistId = null, limit = 250) {
+        const rows = playlistId ? await this._all('watch_sessions', 'by_playlist', playlistId) : await this._all('watch_sessions');
+        return rows.sort((a, b) => (b.endedAt || 0) - (a.endedAt || 0)).slice(0, limit);
+    },
+    async deleteSession(id) {
+        await this._tx(['watch_sessions', 'videos'], 'readwrite', async tx => {
+            const ss = tx.objectStore('watch_sessions');
+            const row = await this._reqP(ss.get(+id));
+            ss.delete(+id);
+            if (row) {
+                const vs = tx.objectStore('videos');
+                const cur = await this._reqP(vs.get([row.playlistId, row.videoPath]));
+                if (cur) vs.put({ ...cur, watchSeconds: Math.max(0, (cur.watchSeconds || 0) - (row.contentSeconds || 0)), updatedAt: Date.now() });
+            }
+        });
+        return { ok: true };
+    },
+    async getDbStats() {
+        const [settings, pls, vids, bms, sess] = await Promise.all([
+            this._all('app_settings'), this._all('playlists'), this._all('videos'), this._all('bookmarks'), this._all('watch_sessions')
+        ]);
+        const dailyMap = new Map();
+        let totalRealSeconds = 0, totalContentSeconds = 0;
+        sess.forEach(s => {
+            totalRealSeconds += s.realSeconds || 0;
+            totalContentSeconds += s.contentSeconds || 0;
+            const d = dailyMap.get(s.dateIso) || { dateIso: s.dateIso, realSeconds: 0, contentSeconds: 0, sessions: 0, completed: 0 };
+            d.realSeconds += s.realSeconds || 0;
+            d.contentSeconds += s.contentSeconds || 0;
+            d.sessions++;
+            if (s.completed) d.completed++;
+            dailyMap.set(s.dateIso, d);
+        });
+        const dailyActivity = [...dailyMap.values()].sort((a, b) => b.dateIso.localeCompare(a.dateIso)).slice(0, 120);
+        let dbSizeBytes = 0;
+        try { if (navigator.storage?.estimate) dbSizeBytes = (await navigator.storage.estimate()).usage || 0; } catch {}
+        return {
+            engine: 'indexeddb',
+            dbPath: 'Browser IndexedDB (PlaylistAnalyzerDB)',
+            dbSizeBytes,
+            counts: {
+                settings: settings.length,
+                playlists: pls.length,
+                videos: vids.length,
+                watchedVideos: vids.filter(v => v.watched).length,
+                bookmarks: bms.length,
+                sessions: sess.length
+            },
+            totalRealSeconds,
+            totalContentSeconds,
+            dailyActivity
+        };
+    },
+    async bootstrap() {
+        const [settings, playlists, sessions, stats] = await Promise.all([
+            this.getSettings(), this.listPlaylists(), this.listSessions(null, 250), this.getDbStats()
+        ]);
+        return { settings, playlists, sessions, stats };
+    },
+    async exportAll() {
+        const [settings, playlists, videos, bookmarks, watchSessions] = await Promise.all([
+            this.getSettings(), this._all('playlists'), this._all('videos'), this._all('bookmarks'), this._all('watch_sessions')
+        ]);
+        return { app: 'playlist-analyzer', kind: 'full-db', schemaVersion: 1, exportedAt: new Date().toISOString(), settings, playlists, videos, bookmarks, watchSessions };
+    },
+    async importAll(data, merge = true) {
+        if (!merge) await this.clearAll();
+        const ts = Date.now();
+        const imported = { playlists: 0, videos: 0, bookmarks: 0, sessions: 0 };
+        if (data.settings && typeof data.settings === 'object') await this.putSettings(data.settings);
+        await this._tx(['playlists', 'videos', 'bookmarks', 'watch_sessions'], 'readwrite', async tx => {
+            const ps = tx.objectStore('playlists'), vs = tx.objectStore('videos'), bs = tx.objectStore('bookmarks'), ss = tx.objectStore('watch_sessions');
+            for (const p of (data.playlists || [])) {
+                const pid = String(p.id || p.root || '').trim();
+                if (!pid) continue;
+                const ex = await this._reqP(ps.get(pid));
+                const sec = (p.sections && p.sections.length) ? p.sections : (ex?.sections || []);
+                const nNotes = (p.notes && String(p.notes).trim()) ? String(p.notes) : (ex?.notes || '');
+                ps.put({
+                    id: pid,
+                    root: String(p.root || ex?.root || pid),
+                    videoCount: Math.max(ex?.videoCount || 0, +p.videoCount || 0),
+                    totalDuration: Math.max(ex?.totalDuration || 0, +p.totalDuration || 0),
+                    totalSize: Math.max(ex?.totalSize || 0, +p.totalSize || 0),
+                    sections: sec,
+                    speed: p.speed ?? ex?.speed ?? null,
+                    planMins: p.planMins ?? ex?.planMins ?? null,
+                    planDays: p.planDays ?? ex?.planDays ?? null,
+                    planStart: p.planStart ?? ex?.planStart ?? null,
+                    planTarget: p.planTarget ?? ex?.planTarget ?? null,
+                    notes: nNotes,
+                    createdAt: ex?.createdAt || p.createdAt || ts,
+                    updatedAt: ts,
+                    lastOpenedAt: Math.max(ex?.lastOpenedAt || 0, p.lastOpenedAt || ts)
+                });
+                imported.playlists++;
+            }
+            for (const v of (data.videos || [])) {
+                if (!v.playlistId || !v.path) continue;
+                const ex = await this._reqP(vs.get([v.playlistId, v.path]));
+                const vNotes = (v.notes && String(v.notes).trim()) ? String(v.notes) : (ex?.notes || '');
+                vs.put({
+                    ...(ex || {}), ...v,
+                    watched: !!(ex?.watched || v.watched),
+                    watchedAt: ex?.watchedAt || v.watchedAt || null,
+                    pos: (v.pos > 0 ? +v.pos : ex?.pos) || 0,
+                    maxPos: Math.max(ex?.maxPos || 0, +v.maxPos || 0),
+                    playCount: Math.max(ex?.playCount || 0, +v.playCount || 0),
+                    watchSeconds: Math.max(ex?.watchSeconds || 0, +v.watchSeconds || 0),
+                    customSpeed: v.customSpeed ?? ex?.customSpeed ?? null,
+                    starred: !!(ex?.starred || v.starred),
+                    notes: vNotes,
+                    lastPlayedAt: Math.max(ex?.lastPlayedAt || 0, v.lastPlayedAt || 0) || null,
+                    updatedAt: ts
+                });
+                imported.videos++;
+            }
+            const exBms = await this._reqP(bs.getAll());
+            for (const b of (data.bookmarks || [])) {
+                if (!b.playlistId || !b.videoPath) continue;
+                if (!exBms.some(x => x.playlistId === b.playlistId && x.videoPath === b.videoPath && Math.abs(x.timeSec - b.timeSec) < 0.5 && x.label === (b.label || ''))) {
+                    bs.add({ playlistId: b.playlistId, videoPath: b.videoPath, timeSec: +b.timeSec || 0, label: b.label || '', createdAt: b.createdAt || ts });
+                    imported.bookmarks++;
+                }
+            }
+            const exSess = await this._reqP(ss.getAll());
+            for (const s of (data.watchSessions || [])) {
+                if (!s.playlistId || !s.videoPath) continue;
+                if (!exSess.some(x => x.playlistId === s.playlistId && x.videoPath === s.videoPath && x.startedAt === s.startedAt && x.endedAt === s.endedAt)) {
+                    const { id: _dropId, ...sessRest } = s;
+                    const endedAt = sessRest.endedAt || Date.now();
+                    ss.add({ ...sessRest, endedAt, dateIso: sessRest.dateIso || iso(new Date(endedAt)) });
+                    imported.sessions++;
+                }
+            }
+        });
+        return { ok: true, imported };
+    },
+    async vacuum() { return { ok: true, dbSizeBytes: (await this.getDbStats()).dbSizeBytes }; },
+    async clearAll() {
+        await this._tx(['app_settings', 'playlists', 'videos', 'bookmarks', 'watch_sessions'], 'readwrite', tx => {
+            ['app_settings', 'playlists', 'videos', 'bookmarks', 'watch_sessions'].forEach(n => tx.objectStore(n).clear());
+        });
+        return { ok: true };
+    }
+};
+
+const DB = {
+    driver: IdbDriver,
+    info: { engine: 'indexeddb', dbPath: 'Browser IndexedDB', dbSizeBytes: 0 },
+    async init() {
+        let useSqlite = false;
+        if (location.protocol === 'http:' || location.protocol === 'https:') {
+            try {
+                const ac = new AbortController();
+                const tm = setTimeout(() => ac.abort(), 2500);
+                const res = await fetch('/api/health', { signal: ac.signal });
+                clearTimeout(tm);
+                if (res.ok) {
+                    const h = await res.json();
+                    if (h && h.app === 'playlist-analyzer' && h.engine === 'sqlite') {
+                        this.driver = SqliteDriver;
+                        this.info = h;
+                        useSqlite = true;
+                    }
+                }
+            } catch {}
+        }
+        if (!useSqlite) {
+            this.driver = IdbDriver;
+            try { await IdbDriver._open(); } catch {}
+        }
+        const boot = await this.driver.bootstrap();
+        await this._migrateLegacy(boot.settings || {});
+        const fresh = await this.driver.bootstrap();
+        this.info = { ...this.info, ...(fresh.stats || {}) };
+        this.updateBadge();
+        return fresh;
+    },
+    updateBadge() {
+        const pill = $('#db-pill'), lbl = $('#db-pill-lbl');
+        if (!pill || !lbl) return;
+        const isSql = this.driver.mode === 'sqlite';
+        pill.classList.toggle('sqlite', isSql);
+        const cnt = this.info?.counts?.playlists ?? 0;
+        lbl.textContent = isSql
+            ? `SQLite DB${cnt ? ' · ' + cnt : ''}`
+            : `Browser DB${cnt ? ' · ' + cnt : ''}`;
+        pill.dataset.tip = isSql
+            ? `SQLite database on disk (${this.info.dbPath || 'playlist_tracker.db'})\n${fmtSize(this.info.dbSizeBytes || 0)} · Click to manage`
+            : `IndexedDB browser storage (open via Launch Analyzer.bat for on-disk SQLite)\nClick to manage & backup`;
+    },
+    _lastErrWarn: 0,
+    notifyWriteError() {
+        const now = Date.now();
+        if (this.driver.mode === 'sqlite' && now - this._lastErrWarn > 6000) {
+            this._lastErrWarn = now;
+            toast('Database save failed — check that Launch Analyzer.bat server is running', 'warn', 4000);
+        }
+    },
+    async _migrateLegacy(settings) {
+        if (settings.migratedLegacy || store.get('pa:migrated_v1', false)) return;
+        const oldPrefs = store.get('pa:prefs', null);
+        const oldRecent = store.get('pa:recent', []);
+        const safeRecent = Array.isArray(oldRecent) ? oldRecent : [];
+        const keys = [];
+        try {
+            for (let i = 0; i < localStorage.length; i++) {
+                const k = localStorage.key(i);
+                if (k && (k.startsWith('pa:watched:') || k.startsWith('pa:pos:'))) keys.push(k);
+            }
+        } catch {}
+        if (!oldPrefs && !safeRecent.length && !keys.length) {
+            await this.driver.putSettings({ migratedLegacy: true });
+            store.set('pa:migrated_v1', true);
+            return;
+        }
+        const payload = { settings: { ...(oldPrefs && typeof oldPrefs === 'object' ? oldPrefs : {}), migratedLegacy: true }, playlists: [], videos: [] };
+        const roots = new Set(safeRecent.map(r => r?.root).filter(Boolean));
+        keys.forEach(k => roots.add(k.replace(/^pa:(watched|pos):/, '')));
+        for (const root of roots) {
+            if (!root) continue;
+            const rec = safeRecent.find(r => r?.root === root);
+            const rawW = store.get('pa:watched:' + root, []);
+            const rawP = store.get('pa:pos:' + root, {});
+            const watched = Array.isArray(rawW) ? rawW : [];
+            const pos = rawP && typeof rawP === 'object' ? rawP : {};
+            const paths = new Set([...watched, ...Object.keys(pos)]);
+            if (!paths.size) continue;
+            payload.playlists.push({
+                id: root, root, videoCount: rec?.count || paths.size, totalDuration: rec?.total || 0,
+                lastOpenedAt: rec?.at || Date.now()
+            });
+            let ord = 1;
+            paths.forEach(p => {
+                payload.videos.push({
+                    playlistId: root, path: p, order: ord++, name: p.split('/').pop(),
+                    title: p.split('/').pop().replace(/\.[^.]+$/, ''),
+                    watched: watched.includes(p), pos: +pos[p] || 0, maxPos: +pos[p] || 0
+                });
+            });
+        }
+        try {
+            await this.driver.importAll(payload, true);
+            store.set('pa:migrated_v1', true);
+        } catch {}
+    }
+};

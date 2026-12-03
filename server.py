@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import signal
 import socket
 import sqlite3
@@ -1039,6 +1040,9 @@ class TrackerDB:
 def make_handler(db: TrackerDB, index_path: Path):
     LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1", "[::1]"}
     MAX_JSON_BYTES = 64 * 1024 * 1024
+    STATIC_ASSET_RE = re.compile(r"^/(css|js)/([A-Za-z0-9][A-Za-z0-9._-]*)\.(css|js)$")
+    STATIC_MIME = {"css": "text/css; charset=utf-8", "js": "application/javascript; charset=utf-8"}
+    static_root = index_path.parent.resolve()
 
     def _host_only(val: str) -> str:
         val = (val or "").strip().lower()
@@ -1134,6 +1138,13 @@ def make_handler(db: TrackerDB, index_path: Path):
                         self._send_json(HTTPStatus.NOT_FOUND, {"error": "index.html not found"})
                         return
                     self._send_bytes(HTTPStatus.OK, "text/html; charset=utf-8", index_path.read_bytes())
+                elif (asset_match := STATIC_ASSET_RE.match(path)) and asset_match.group(1) == asset_match.group(3):
+                    folder, stem, ext = asset_match.groups()
+                    asset = (static_root / folder / f"{stem}.{ext}").resolve()
+                    if not asset.is_relative_to(static_root) or not asset.is_file():
+                        self._send_json(HTTPStatus.NOT_FOUND, {"error": "Asset not found"})
+                        return
+                    self._send_bytes(HTTPStatus.OK, STATIC_MIME[ext], asset.read_bytes())
                 elif path == "/api/health":
                     self._send_json(
                         HTTPStatus.OK,
