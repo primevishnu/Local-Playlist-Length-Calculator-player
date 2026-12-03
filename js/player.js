@@ -1,7 +1,10 @@
 /* ==========================================================================
    Cinema Video Player: Auto-Hide Overlay, Timeline, Speed Studio & Sessions
+   Manages the popup video player, custom seek/volume/fullscreen overlay,
+   2.5-second inactivity auto-hide timer, resume saving, and study sessions.
    ========================================================================== */
 
+// Tracks player elements, timers, playback rate guard, and pointer drag state
 const P = {
     modal: $('#player-modal'),
     box: $('#player-modal .player'),
@@ -29,25 +32,43 @@ const P = {
 
 const PLAYER_IDLE_MS = 2500;
 
+// Restore previous volume and mute choices saved in browser storage
 try {
     const savedVol = parseFloat(localStorage.getItem('pa_vol'));
     if (isFinite(savedVol) && savedVol >= 0 && savedVol <= 1) P.video.volume = savedVol;
     if (localStorage.getItem('pa_muted') === '1') P.video.muted = true;
 } catch {}
 
-const activePlayerSpeed = () => P.id != null ? videoSpeed(S.videos[P.id]) : S.speed;
+const activePlayerSpeed = () => (P.id != null ? videoSpeed(S.videos[P.id]) : S.speed);
 
 // Idle overlay controller
+/** Returns true only when it is safe to hide the controls (video is actively playing and user is not interacting). */
 function canAutoHide() {
     if (P.id == null || !P.modal.classList.contains('show')) return false;
-    if (P.loading || P.dragging || P.seeking || P.video.paused || P.video.ended || !P.video.getAttribute('src')) return false;
-    if ($('#pv-err').classList.contains('show') || $('#upnext-ov').classList.contains('show')) return false;
+    if (
+        P.loading ||
+        P.dragging ||
+        P.seeking ||
+        P.video.paused ||
+        P.video.ended ||
+        !P.video.getAttribute('src')
+    )
+        return false;
+    if ($('#pv-err').classList.contains('show') || $('#upnext-ov').classList.contains('show'))
+        return false;
     if ($('#pv-study').classList.contains('show')) return false;
     const ae = document.activeElement;
-    if (ae && P.box.contains(ae) && (ae.tagName === 'TEXTAREA' || (ae.tagName === 'INPUT' && !['range', 'checkbox', 'button', 'radio'].includes(ae.type)))) return false;
+    if (
+        ae &&
+        P.box.contains(ae) &&
+        (ae.tagName === 'TEXTAREA' ||
+            (ae.tagName === 'INPUT' && !['range', 'checkbox', 'button', 'radio'].includes(ae.type)))
+    )
+        return false;
     return true;
 }
 
+/** Applies or removes the CSS `.is-idle` state to fade bars in/out smoothly. */
 function setPlayerIdle(idle) {
     if (idle && !canAutoHide()) return;
     const cur = P.box.classList.contains('is-idle');
@@ -57,6 +78,7 @@ function setPlayerIdle(idle) {
     if (idle) $('#tip')?.classList.remove('show');
 }
 
+/** Shows player bars immediately and restarts the 2.5s countdown before hiding again. */
 function wakePlayerControls(ms = PLAYER_IDLE_MS) {
     clearTimeout(P.idleTimer);
     P.idleTimer = null;
@@ -68,10 +90,16 @@ function wakePlayerControls(ms = PLAYER_IDLE_MS) {
 }
 
 function onPlayerPointerMove(e) {
-    const cx = e.clientX ?? -999, cy = e.clientY ?? -999;
-    const dx = Math.abs(cx - P.lastPtr.x), dy = Math.abs(cy - P.lastPtr.y);
+    const cx = e.clientX ?? -999,
+        cy = e.clientY ?? -999;
+    const dx = Math.abs(cx - P.lastPtr.x),
+        dy = Math.abs(cy - P.lastPtr.y);
+    // Guard against fake pointermove events browsers emit right after setting cursor: none
     if (performance.now() - P.lastHideAt < 300 && dx < 2 && dy < 2) return;
-    if (e.clientX != null) { P.lastPtr.x = cx; P.lastPtr.y = cy; }
+    if (e.clientX != null) {
+        P.lastPtr.x = cx;
+        P.lastPtr.y = cy;
+    }
     wakePlayerControls();
 }
 
@@ -99,11 +127,22 @@ function togglePlayPause() {
 }
 
 function syncPlayerTimeline(overrideTime = null) {
-    const seekEl = $('#pv-seek'), timeEl = $('#pv-time');
+    const seekEl = $('#pv-seek'),
+        timeEl = $('#pv-time');
     if (!seekEl || !timeEl) return;
     const v = P.id != null ? S.videos[P.id] : null;
-    const dur = Number.isFinite(P.video.duration) && P.video.duration > 0 ? P.video.duration : (v?.duration || 0);
-    const cur = overrideTime != null ? overrideTime : (P.video.getAttribute('src') ? (P.video.currentTime || 0) : (v ? (S.pos[v.path] || 0) : 0));
+    const dur =
+        Number.isFinite(P.video.duration) && P.video.duration > 0
+            ? P.video.duration
+            : v?.duration || 0;
+    const cur =
+        overrideTime != null
+            ? overrideTime
+            : P.video.getAttribute('src')
+              ? P.video.currentTime || 0
+              : v
+                ? S.pos[v.path] || 0
+                : 0;
     const ratio = dur > 0 ? Math.min(1, Math.max(0, cur / dur)) : 0;
     if (!P.seeking || overrideTime == null) seekEl.value = String(Math.round(ratio * 1000));
     seekEl.style.setProperty('--fill', (ratio * 100).toFixed(2) + '%');
@@ -113,19 +152,31 @@ function syncPlayerTimeline(overrideTime = null) {
 function renderSeekBookmarks() {
     const wrap = $('#pv-bm-marks');
     if (!wrap) return;
-    if (P.id == null) { wrap.innerHTML = ''; return; }
+    if (P.id == null) {
+        wrap.innerHTML = '';
+        return;
+    }
     const v = S.videos[P.id];
-    const dur = Number.isFinite(P.video.duration) && P.video.duration > 0 ? P.video.duration : (v?.duration || 0);
-    if (!dur) { wrap.innerHTML = ''; return; }
+    const dur =
+        Number.isFinite(P.video.duration) && P.video.duration > 0
+            ? P.video.duration
+            : v?.duration || 0;
+    if (!dur) {
+        wrap.innerHTML = '';
+        return;
+    }
     const bms = bookmarksFor(v.path);
-    wrap.innerHTML = bms.map(b => {
-        const pct = Math.min(100, Math.max(0, (b.timeSec / dur) * 100));
-        return `<i style="left:${pct.toFixed(2)}%"></i>`;
-    }).join('');
+    wrap.innerHTML = bms
+        .map(b => {
+            const pct = Math.min(100, Math.max(0, (b.timeSec / dur) * 100));
+            return `<i style="left:${pct.toFixed(2)}%"></i>`;
+        })
+        .join('');
 }
 
 function syncVolumeUI() {
-    const volEl = $('#pv-vol'), muteBtn = $('#pv-mute');
+    const volEl = $('#pv-vol'),
+        muteBtn = $('#pv-mute');
     if (!volEl || !muteBtn) return;
     const muted = P.video.muted || P.video.volume === 0;
     const level = P.video.muted ? 0 : P.video.volume;
@@ -169,6 +220,7 @@ function flashHud(text) {
     P.hudTimer = setTimeout(() => hud.classList.remove('show'), 950);
 }
 
+/** Updates both the top-right OSD badge ("1.50x", "+10s") and `<video>.playbackRate` safely. */
 function applyVideoRate(rate, showHud = true) {
     const norm = normalizeSpeed(rate);
     if (norm == null) return;
@@ -180,7 +232,9 @@ function applyVideoRate(rate, showHud = true) {
     } catch {
         toast(`Browser cannot play at ${fmtSpeed(norm)}`, 'warn');
     } finally {
-        setTimeout(() => { P.settingRate = false; }, 0);
+        setTimeout(() => {
+            P.settingRate = false;
+        }, 0);
     }
     if (showHud) flashHud(fmtSpeed(norm));
 }
@@ -205,14 +259,22 @@ function syncPlayerSpeedUI() {
     const sp = activePlayerSpeed();
     const v = P.id != null ? S.videos[P.id] : null;
     const isPinned = !!(v && v.customSpeed > 0);
-    const r = $('#pv-speed-range'), num = $('#pv-speed-num');
+    const r = $('#pv-speed-range'),
+        num = $('#pv-speed-num');
     if (r) {
         r.value = Math.min(SLIDER_MAX_SPEED, sp);
-        r.style.setProperty('--fill', ((Math.min(SLIDER_MAX_SPEED, sp) - MIN_SPEED) / (SLIDER_MAX_SPEED - MIN_SPEED) * 100) + '%');
+        r.style.setProperty(
+            '--fill',
+            ((Math.min(SLIDER_MAX_SPEED, sp) - MIN_SPEED) / (SLIDER_MAX_SPEED - MIN_SPEED)) * 100 +
+                '%'
+        );
     }
     if (num && document.activeElement !== num) num.value = sp.toFixed(2);
-    $$('#pv-chips .chip[data-speed]').forEach(c => c.classList.toggle('on', Math.abs(+c.dataset.speed - sp) < 1e-6));
-    const pinBtn = $('#pv-pin-speed'), pinLbl = $('#pv-pin-lbl');
+    $$('#pv-chips .chip[data-speed]').forEach(c =>
+        c.classList.toggle('on', Math.abs(+c.dataset.speed - sp) < 1e-6)
+    );
+    const pinBtn = $('#pv-pin-speed'),
+        pinLbl = $('#pv-pin-lbl');
     if (pinBtn && pinLbl) {
         pinBtn.classList.toggle('good', isPinned);
         pinLbl.textContent = isPinned ? `Pinned ${fmtSpeed(v.customSpeed)}` : 'Pin to video';
@@ -225,6 +287,7 @@ function syncPlayerSpeedUI() {
 }
 
 // Watch session telemetry
+/** Accumulates real clock seconds vs. speed-adjusted video seconds since the last tick. */
 function tickWatchSession(forcePause = false) {
     if (!P.sess) return;
     const nowP = performance.now();
@@ -237,6 +300,7 @@ function tickWatchSession(forcePause = false) {
     P.sess.lastTickMs = forcePause || P.video.paused || P.video.ended ? null : nowP;
 }
 
+/** Saves the finished watch session (>= 3s) into SQLite/IndexedDB (using sendBeacon if tab is closing). */
 function flushWatchSession(useBeacon = false) {
     if (!P.sess) return;
     tickWatchSession(true);
@@ -251,7 +315,9 @@ function flushWatchSession(useBeacon = false) {
         endedAt: Date.now(),
         realSeconds: +sess.realAcc.toFixed(1),
         contentSeconds: +sess.contentAcc.toFixed(1),
-        avgSpeed: +(sess.realAcc > 0 ? sess.contentAcc / sess.realAcc : activePlayerSpeed()).toFixed(2),
+        avgSpeed: +(
+            sess.realAcc > 0 ? sess.contentAcc / sess.realAcc : activePlayerSpeed()
+        ).toFixed(2),
         completed: !!sess.completed,
         dateIso: iso(today())
     };
@@ -261,22 +327,34 @@ function flushWatchSession(useBeacon = false) {
         v.lastPlayedAt = payload.endedAt;
     }
     if (useBeacon && DB.driver.mode === 'sqlite' && navigator.sendBeacon) {
-        navigator.sendBeacon('/api/sessions', new Blob([JSON.stringify(payload)], { type: 'application/json' }));
+        navigator.sendBeacon(
+            '/api/sessions',
+            new Blob([JSON.stringify(payload)], { type: 'application/json' })
+        );
         return;
     }
-    DB.driver.addSession(payload).then(() => {
-        refreshGlobalDBState().then(() => {
-            if (S.tab === 'tracker') R.tracker();
-            R.tabs();
-        });
-    }).catch(() => {});
+    DB.driver
+        .addSession(payload)
+        .then(() => {
+            refreshGlobalDBState().then(() => {
+                if (S.tab === 'tracker') R.tracker();
+                R.tabs();
+            });
+        })
+        .catch(() => {});
 }
 
 // Lifecycle & playback position persistence
+/** Opens the modal player for video #id (or seeks directly if already playing that video). */
 function openPlayer(id, seekSec = null) {
     const v = S.videos[id];
     if (!v) return;
-    if (P.id === id && P.modal.classList.contains('show') && v.file && P.video.getAttribute('src')) {
+    if (
+        P.id === id &&
+        P.modal.classList.contains('show') &&
+        v.file &&
+        P.video.getAttribute('src')
+    ) {
         if (seekSec != null && isFinite(seekSec)) {
             P.video.currentTime = seekSec;
             P.video.play().catch(() => {});
@@ -297,18 +375,26 @@ function openPlayer(id, seekSec = null) {
     P.pendingSeek = seekSec;
     P.countedPlay = false;
 
-    const errEl = $('#pv-err'), errMsg = $('#pv-err-msg'), recBtn = $('#pv-reconnect-btn');
+    const errEl = $('#pv-err'),
+        errMsg = $('#pv-err-msg'),
+        recBtn = $('#pv-reconnect-btn');
     if (!v.file) {
         P.loading = false;
         P.video.removeAttribute('src');
         P.video.load();
-        errMsg.innerHTML = `<b style="color:#fff">Local folder isn't linked yet.</b><br>This playlist was loaded from your Lite DB. Reconnect “${esc(S.root)}” to play the video file — your progress, notes &amp; speeds are ready.`;
+        errMsg.innerHTML =
+            '<b style="color:#fff">Local folder isn\'t linked yet.</b><br>' +
+            `This playlist was loaded from your Lite DB. Reconnect “${esc(S.root)}” ` +
+            'to play the video file — your progress, notes &amp; speeds are ready.';
         recBtn.style.display = 'inline-flex';
         errEl.classList.add('show');
     } else {
         P.loading = true;
         recBtn.style.display = 'none';
-        errMsg.innerHTML = `<b style="color:#fff">This browser can't play this file.</b><br>Its codec isn't supported (common with some .mkv / .avi files). Open it in your media player instead — you can still mark it watched here.`;
+        errMsg.innerHTML =
+            '<b style="color:#fff">This browser can\'t play this file.</b><br>' +
+            "Its codec isn't supported (common with some .mkv / .avi files). " +
+            'Open it in your media player instead — you can still mark it watched here.';
         errEl.classList.remove('show');
         P.url = URL.createObjectURL(v.file);
         const sp = activePlayerSpeed();
@@ -316,8 +402,12 @@ function openPlayer(id, seekSec = null) {
         P.settingRate = true;
         P.video.defaultPlaybackRate = sp;
         P.video.src = P.url;
-        try { P.video.playbackRate = sp; } catch {}
-        setTimeout(() => { P.settingRate = false; }, 0);
+        try {
+            P.video.playbackRate = sp;
+        } catch {}
+        setTimeout(() => {
+            P.settingRate = false;
+        }, 0);
         P.video.play().catch(() => {});
     }
 
@@ -333,6 +423,7 @@ function openPlayer(id, seekSec = null) {
     $(`#tbody tr.vrow[data-id="${id}"]`)?.classList.add('playing');
 }
 
+/** Saves current position, logs session time, frees the blob URL cleanly, and closes the player modal. */
 function closePlayer() {
     if (P.id == null) return;
     savePos(true);
@@ -363,16 +454,19 @@ function closePlayer() {
     schedule('table', 'tracker');
 }
 
+/** Periodically stores playback timestamp (>5s and >10s before end) so next open resumes there. */
 function savePos(force, fromUnload = false) {
     if (P.id == null || P.loading || !P.resumed || !P.video.getAttribute('src')) return;
     const now = Date.now();
     if (!force && now - P.lastSave < 4000) return;
     P.lastSave = now;
-    const v = S.videos[P.id], t = P.video.currentTime;
+    const v = S.videos[P.id],
+        t = P.video.currentTime;
     if (!v || !isFinite(t) || !v.file) return;
     const dur = P.video.duration || v.duration;
-    const pos = (t > 5 && t < dur - 10) ? Math.round(t) : 0;
-    if (pos > 0) S.pos[v.path] = pos; else delete S.pos[v.path];
+    const pos = t > 5 && t < dur - 10 ? Math.round(t) : 0;
+    if (pos > 0) S.pos[v.path] = pos;
+    else delete S.pos[v.path];
     v.pos = pos;
     v.maxPos = Math.max(v.maxPos || 0, Math.round(t));
     const body = { playlistId: S.root, updates: [{ path: v.path, pos, maxPos: v.maxPos }] };
@@ -380,7 +474,10 @@ function savePos(force, fromUnload = false) {
         try {
             fetch('/api/videos', {
                 method: 'PATCH',
-                headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'PlaylistAnalyzer' },
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-Requested-With': 'PlaylistAnalyzer'
+                },
                 body: JSON.stringify(body),
                 keepalive: true
             }).catch(() => {});
@@ -395,10 +492,21 @@ function renderPlayerStudy() {
     const v = S.videos[P.id];
     const bms = bookmarksFor(v.path);
     $('#pv-bm-count').textContent = String(bms.length);
-    $('#pv-watch-stat').textContent = `${v.playCount || 0} plays · ${human(v.watchSeconds || 0)} studied`;
+    $('#pv-watch-stat').textContent =
+        `${v.playCount || 0} plays · ${human(v.watchSeconds || 0)} studied`;
     $('#pv-bm-list').innerHTML = bms.length
-        ? bms.map(b => `<span class="bm-pill" data-pv-seek="${b.timeSec}"><span class="bm-t">${clock(b.timeSec)}</span><span>${esc(b.label || 'Bookmark')}</span><button class="bm-del" data-pv-del-bm="${b.id}" title="Delete bookmark">×</button></span>`).join('')
-        : '<span class="muted" style="font-size:.8rem">No bookmarks yet. Press <b>B</b> or click <b>+ Bookmark</b> while watching.</span>';
+        ? bms
+              .map(
+                  b => `<span class="bm-pill" data-pv-seek="${b.timeSec}">
+                      <span class="bm-t">${clock(b.timeSec)}</span>
+                      <span>${esc(b.label || 'Bookmark')}</span>
+                      <button class="bm-del" data-pv-del-bm="${b.id}" title="Delete bookmark">×</button>
+                  </span>`
+              )
+              .join('')
+        : '<span class="muted" style="font-size:.8rem">' +
+          'No bookmarks yet. Press <b>B</b> or click <b>+ Bookmark</b> while watching.' +
+          '</span>';
     const notesEl = $('#pv-notes');
     if (document.activeElement !== notesEl) notesEl.value = v.notes || '';
     renderSeekBookmarks();
@@ -409,7 +517,10 @@ R.player = () => {
     const v = S.videos[P.id];
     const sp = videoSpeed(v);
     $('#pv-title').textContent = v.title;
-    $('#pv-sub').textContent = `#${v.order} of ${S.videos.length}${v.section ? ' · ' + v.section.split('/').join(' / ') : ''} · ${clock(v.duration)} · ${clock(v.duration / sp)} at ${fmtSpeed(sp)}`;
+    const secPart = v.section ? ' · ' + v.section.split('/').join(' / ') : '';
+    $('#pv-sub').textContent =
+        `#${v.order} of ${S.videos.length}${secPart} · ` +
+        `${clock(v.duration)} · ${clock(v.duration / sp)} at ${fmtSpeed(sp)}`;
     const w = isW(v);
     const btn = $('#pv-watched');
     btn.className = 'btn small' + (w ? ' good' : '');
@@ -421,7 +532,9 @@ R.player = () => {
     $('#pv-next').disabled = v.order >= S.videos.length;
     $('#pv-autoplay').checked = S.autoplay;
     const nx = firstUnwatched(v.order) || S.videos[P.id + 1];
-    $('#pv-upnext').textContent = nx ? `Up next: #${nx.order} ${nx.title}` : 'Last video in the playlist';
+    $('#pv-upnext').textContent = nx
+        ? `Up next: #${nx.order} ${nx.title}`
+        : 'Last video in the playlist';
     syncPlayerSpeedUI();
     syncPlayPauseUI();
     syncPlayerTimeline();
@@ -458,8 +571,10 @@ P.video.addEventListener('loadedmetadata', () => {
     P.loading = false;
     const v = S.videos[P.id];
     const isSeek = P.pendingSeek != null;
-    const pos = isSeek ? P.pendingSeek : (v && S.pos[v.path]);
-    const maxSeek = isSeek ? Math.max(0, P.video.duration - 0.25) : Math.max(0, P.video.duration - 2);
+    const pos = isSeek ? P.pendingSeek : v && S.pos[v.path];
+    const maxSeek = isSeek
+        ? Math.max(0, P.video.duration - 0.25)
+        : Math.max(0, P.video.duration - 2);
     if (!P.resumed && pos != null && pos > 0 && pos < maxSeek) {
         P.video.currentTime = pos;
         if (isSeek) toast(`Jumped to ${clock(pos)}`);
@@ -483,10 +598,22 @@ P.video.addEventListener('play', () => {
         P.countedPlay = true;
         v.playCount = (v.playCount || 0) + 1;
         v.lastPlayedAt = Date.now();
-        DB.driver.patchVideos(S.root, [{ path: v.path, playCountDelta: 1, lastPlayedAt: v.lastPlayedAt }]).catch(() => {});
+        DB.driver
+            .patchVideos(S.root, [
+                { path: v.path, playCountDelta: 1, lastPlayedAt: v.lastPlayedAt }
+            ])
+            .catch(() => {});
     }
     if (!P.sess || P.sess.videoPath !== v.path) {
-        P.sess = { videoPath: v.path, videoTitle: v.title, startedAt: Date.now(), realAcc: 0, contentAcc: 0, lastTickMs: performance.now(), completed: false };
+        P.sess = {
+            videoPath: v.path,
+            videoTitle: v.title,
+            startedAt: Date.now(),
+            realAcc: 0,
+            contentAcc: 0,
+            lastTickMs: performance.now(),
+            completed: false
+        };
     } else {
         P.sess.lastTickMs = performance.now();
     }
@@ -504,7 +631,8 @@ P.video.addEventListener('timeupdate', () => {
     syncPlayerTimeline();
     tickWatchSession(false);
     savePos(false);
-    const v = S.videos[P.id], dur = P.video.duration;
+    const v = S.videos[P.id],
+        dur = P.video.duration;
     if (dur && P.video.currentTime / dur > 0.95 && !isW(v)) {
         setWatched([v.id], true);
         toast('Marked as watched ✓', 'good');

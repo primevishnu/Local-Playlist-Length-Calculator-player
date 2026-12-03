@@ -1,460 +1,1031 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Playlist Analyzer</title>
-    <link rel="stylesheet" href="css/tokens.css">
-    <link rel="stylesheet" href="css/layout.css">
-    <link rel="stylesheet" href="css/views.css">
-    <link rel="stylesheet" href="css/player.css">
-</head>
-<body>
-    <!-- Icon sprite -->
-    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-        <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
-        <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V4M7 9l5-5 5 5M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2"/></symbol>
-        <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor" stroke="none"/></symbol>
-        <symbol id="i-prev" viewBox="0 0 24 24"><path d="M19 20L9 12l10-8zM5 19V5"/></symbol>
-        <symbol id="i-next" viewBox="0 0 24 24"><path d="M5 4l10 8-10 8zM19 5v14"/></symbol>
-        <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></symbol>
-        <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></symbol>
-        <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M4 19h16"/></symbol>
-        <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></symbol>
-        <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
-        <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></symbol>
-        <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 21h18M7 21V11M12 21V5M17 21v-7"/></symbol>
-        <symbol id="i-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
-        <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
-        <symbol id="i-zap" viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></symbol>
-        <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></symbol>
-        <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3l10 18H2z"/><path d="M12 10v4M12 17h.01"/></symbol>
-        <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></symbol>
-        <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></symbol>
-        <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></symbol>
-        <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></symbol>
-        <symbol id="i-save" viewBox="0 0 24 24"><path d="M5 3h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7 3v5h8M7 21v-7h10v7"/></symbol>
-        <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5"/></symbol>
-        <symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3"/></symbol>
-        <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 2.5l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5-5.8-3.1-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9z"/></symbol>
-        <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/></symbol>
-        <symbol id="i-note" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></symbol>
-        <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></symbol>
-        <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 17v5M9 3h6l1 7 3 3v2H5v-2l3-3z"/></symbol>
-        <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" rx="1" fill="currentColor" stroke="none"/><rect x="14" y="4" width="4" height="16" rx="1" fill="currentColor" stroke="none"/></symbol>
-        <symbol id="i-vol" viewBox="0 0 24 24"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></symbol>
-        <symbol id="i-mute" viewBox="0 0 24 24"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M22 9l-6 6M16 9l6 6"/></symbol>
-        <symbol id="i-max" viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></symbol>
-        <symbol id="i-min" viewBox="0 0 24 24"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M10 14l-7 7"/></symbol>
-        <symbol id="i-pip" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><rect x="12" y="10" width="7" height="5" rx="1" fill="currentColor" stroke="none"/></symbol>
-    </svg>
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Playlist Analyzer</title>
+        <!-- Split CSS stylesheets keep theme tokens, layout, tabs, and video player tidy -->
+        <link rel="stylesheet" href="css/tokens.css" />
+        <link rel="stylesheet" href="css/layout.css" />
+        <link rel="stylesheet" href="css/views.css" />
+        <link rel="stylesheet" href="css/player.css" />
+    </head>
+    <body>
+        <!-- Hidden reusable SVG icon library (referenced below by ID like #i-play) -->
+        <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+            <symbol id="i-folder" viewBox="0 0 24 24">
+                <path
+                    d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
+                />
+            </symbol>
+            <symbol id="i-upload" viewBox="0 0 24 24">
+                <path d="M12 15V4M7 9l5-5 5 5M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2" />
+            </symbol>
+            <symbol id="i-play" viewBox="0 0 24 24">
+                <path d="M7 4.5v15l12.5-7.5z" fill="currentColor" stroke="none" />
+            </symbol>
+            <symbol id="i-prev" viewBox="0 0 24 24"><path d="M19 20L9 12l10-8zM5 19V5" /></symbol>
+            <symbol id="i-next" viewBox="0 0 24 24"><path d="M5 4l10 8-10 8zM19 5v14" /></symbol>
+            <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12" /></symbol>
+            <symbol id="i-search" viewBox="0 0 24 24">
+                <circle cx="11" cy="11" r="7" />
+                <path d="M21 21l-4.3-4.3" />
+            </symbol>
+            <symbol id="i-download" viewBox="0 0 24 24">
+                <path d="M12 4v11M7 10l5 5 5-5M4 19h16" />
+            </symbol>
+            <symbol id="i-copy" viewBox="0 0 24 24">
+                <rect x="9" y="9" width="11" height="11" rx="2" />
+                <path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" />
+            </symbol>
+            <symbol id="i-list" viewBox="0 0 24 24">
+                <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />
+            </symbol>
+            <symbol id="i-calendar" viewBox="0 0 24 24">
+                <rect x="3" y="4" width="18" height="18" rx="2" />
+                <path d="M16 2v4M8 2v4M3 10h18" />
+            </symbol>
+            <symbol id="i-chart" viewBox="0 0 24 24">
+                <path d="M3 21h18M7 21V11M12 21V5M17 21v-7" />
+            </symbol>
+            <symbol id="i-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" /></symbol>
+            <symbol id="i-clock" viewBox="0 0 24 24">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 7v5l3 2" />
+            </symbol>
+            <symbol id="i-zap" viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z" /></symbol>
+            <symbol id="i-keyboard" viewBox="0 0 24 24">
+                <rect x="2" y="6" width="20" height="12" rx="2" />
+                <path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10" />
+            </symbol>
+            <symbol id="i-alert" viewBox="0 0 24 24">
+                <path d="M12 3l10 18H2z" />
+                <path d="M12 10v4M12 17h.01" />
+            </symbol>
+            <symbol id="i-info" viewBox="0 0 24 24">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 11v5M12 8h.01" />
+            </symbol>
+            <symbol id="i-target" viewBox="0 0 24 24">
+                <circle cx="12" cy="12" r="9" />
+                <circle cx="12" cy="12" r="5" />
+                <circle cx="12" cy="12" r="1" />
+            </symbol>
+            <symbol id="i-layers" viewBox="0 0 24 24">
+                <path d="M12 3l9 5-9 5-9-5z" />
+                <path d="M3 13l9 5 9-5" />
+            </symbol>
+            <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5" /></symbol>
+            <symbol id="i-save" viewBox="0 0 24 24">
+                <path d="M5 3h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" />
+                <path d="M7 3v5h8M7 21v-7h10v7" />
+            </symbol>
+            <symbol id="i-refresh" viewBox="0 0 24 24">
+                <path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5" />
+            </symbol>
+            <symbol id="i-db" viewBox="0 0 24 24">
+                <ellipse cx="12" cy="5" rx="8" ry="3" />
+                <path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5" />
+                <path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3" />
+            </symbol>
+            <symbol id="i-star" viewBox="0 0 24 24">
+                <path
+                    d="M12 2.5l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5-5.8-3.1-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9z"
+                />
+            </symbol>
+            <symbol id="i-bookmark" viewBox="0 0 24 24">
+                <path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z" />
+            </symbol>
+            <symbol id="i-note" viewBox="0 0 24 24">
+                <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" />
+                <path d="M14 3v6h6M8 13h8M8 17h5" />
+            </symbol>
+            <symbol id="i-trash" viewBox="0 0 24 24">
+                <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" />
+            </symbol>
+            <symbol id="i-pin" viewBox="0 0 24 24">
+                <path d="M12 17v5M9 3h6l1 7 3 3v2H5v-2l3-3z" />
+            </symbol>
+            <symbol id="i-pause" viewBox="0 0 24 24">
+                <rect x="6" y="4" width="4" height="16" rx="1" fill="currentColor" stroke="none" />
+                <rect x="14" y="4" width="4" height="16" rx="1" fill="currentColor" stroke="none" />
+            </symbol>
+            <symbol id="i-vol" viewBox="0 0 24 24">
+                <path d="M11 5L6 9H3v6h3l5 4z" />
+                <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />
+            </symbol>
+            <symbol id="i-mute" viewBox="0 0 24 24">
+                <path d="M11 5L6 9H3v6h3l5 4z" />
+                <path d="M22 9l-6 6M16 9l6 6" />
+            </symbol>
+            <symbol id="i-max" viewBox="0 0 24 24">
+                <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+            </symbol>
+            <symbol id="i-min" viewBox="0 0 24 24">
+                <path d="M4 14h6v6M20 10h-6V4M14 10l7-7M10 14l-7 7" />
+            </symbol>
+            <symbol id="i-pip" viewBox="0 0 24 24">
+                <rect x="3" y="4" width="18" height="14" rx="2" />
+                <rect x="12" y="10" width="7" height="5" rx="1" fill="currentColor" stroke="none" />
+            </symbol>
+            <symbol id="i-minus" viewBox="0 0 24 24">
+                <path d="M5 12h14" />
+            </symbol>
+            <symbol id="i-plus" viewBox="0 0 24 24">
+                <path d="M12 5v14M5 12h14" />
+            </symbol>
+        </svg>
 
-    <header class="topbar">
-        <div class="wrap">
-            <div class="brand">
-                <div class="logo"><svg class="i"><use href="#i-play"/></svg></div>
-                <span class="name">Playlist Analyzer</span>
+        <header class="topbar">
+            <div class="wrap">
+                <div class="brand">
+                    <div class="logo">
+                        <svg class="i"><use href="#i-play" /></svg>
+                    </div>
+                    <span class="name">Playlist Analyzer</span>
+                </div>
+                <div class="folder-chip" id="folder-chip">
+                    <svg class="i"><use href="#i-folder" /></svg><span id="folder-name"></span>
+                </div>
+                <span class="spacer"></span>
+                <div class="actions">
+                    <button
+                        class="db-pill"
+                        id="db-pill"
+                        data-tip="Lite database status &amp; tools"
+                    >
+                        <span class="db-dot"></span><span id="db-pill-lbl">Connecting DB…</span>
+                    </button>
+                    <button class="btn" id="open-btn" data-tip="Open a folder (O)">
+                        <svg class="i"><use href="#i-upload" /></svg
+                        ><span class="lbl" id="open-lbl">Open folder</span>
+                    </button>
+                    <div class="menu-wrap dash-only">
+                        <button class="btn" id="export-btn">
+                            <svg class="i"><use href="#i-download" /></svg
+                            ><span class="lbl">Export</span
+                            ><svg class="i"><use href="#i-chev" /></svg>
+                        </button>
+                        <div class="menu" id="export-menu">
+                            <button data-act="csv">
+                                <svg class="i"><use href="#i-list" /></svg>Video list (.csv)
+                            </button>
+                            <button data-act="sched-csv">
+                                <svg class="i"><use href="#i-calendar" /></svg>Study schedule (.csv)
+                            </button>
+                            <button data-act="copy">
+                                <svg class="i"><use href="#i-copy" /></svg>Copy summary
+                            </button>
+                            <hr />
+                            <button data-act="backup">
+                                <svg class="i"><use href="#i-save" /></svg>Back up playlist (.json)
+                            </button>
+                            <button data-act="restore">
+                                <svg class="i"><use href="#i-refresh" /></svg>Restore playlist…
+                            </button>
+                            <hr />
+                            <button data-act="db-export">
+                                <svg class="i"><use href="#i-db" /></svg>Export full DB (.json)
+                            </button>
+                            <button data-act="db-import">
+                                <svg class="i"><use href="#i-upload" /></svg>Import / merge DB…
+                            </button>
+                        </div>
+                    </div>
+                    <button class="icon-btn" id="help-btn" data-tip="Keyboard shortcuts (?)">
+                        <svg class="i"><use href="#i-keyboard" /></svg>
+                    </button>
+                </div>
             </div>
-            <div class="folder-chip" id="folder-chip"><svg class="i"><use href="#i-folder"/></svg><span id="folder-name"></span></div>
-            <span class="spacer"></span>
-            <div class="actions">
-                <button class="db-pill" id="db-pill" data-tip="Lite database status &amp; tools"><span class="db-dot"></span><span id="db-pill-lbl">Connecting DB…</span></button>
-                <button class="btn" id="open-btn" data-tip="Open a folder (O)"><svg class="i"><use href="#i-upload"/></svg><span class="lbl" id="open-lbl">Open folder</span></button>
-                <div class="menu-wrap dash-only">
-                    <button class="btn" id="export-btn"><svg class="i"><use href="#i-download"/></svg><span class="lbl">Export</span><svg class="i"><use href="#i-chev"/></svg></button>
-                    <div class="menu" id="export-menu">
-                        <button data-act="csv"><svg class="i"><use href="#i-list"/></svg>Video list (.csv)</button>
-                        <button data-act="sched-csv"><svg class="i"><use href="#i-calendar"/></svg>Study schedule (.csv)</button>
-                        <button data-act="copy"><svg class="i"><use href="#i-copy"/></svg>Copy summary</button>
-                        <hr>
-                        <button data-act="backup"><svg class="i"><use href="#i-save"/></svg>Back up playlist (.json)</button>
-                        <button data-act="restore"><svg class="i"><use href="#i-refresh"/></svg>Restore playlist…</button>
-                        <hr>
-                        <button data-act="db-export"><svg class="i"><use href="#i-db"/></svg>Export full DB (.json)</button>
-                        <button data-act="db-import"><svg class="i"><use href="#i-upload"/></svg>Import / merge DB…</button>
+        </header>
+
+        <input type="file" id="folder-input" webkitdirectory directory multiple hidden />
+        <input type="file" id="restore-input" accept=".json,application/json" hidden />
+        <input type="file" id="db-import-input" accept=".json,application/json" hidden />
+
+        <main class="wrap">
+            <!-- Landing -->
+            <section id="landing">
+                <div
+                    class="drop"
+                    id="drop-zone"
+                    role="button"
+                    tabindex="0"
+                    aria-label="Choose a playlist folder"
+                >
+                    <div class="drop-icon">
+                        <svg class="i"><use href="#i-folder" /></svg>
+                    </div>
+                    <h2>Drop your playlist folder here</h2>
+                    <p>
+                        Get runtimes at any speed, track what you've watched, plan a daily schedule,
+                        and play videos right here. Everything is processed locally — nothing leaves
+                        your computer.
+                    </p>
+                    <button class="btn primary" type="button">
+                        <svg class="i"><use href="#i-upload" /></svg>Choose folder
+                    </button>
+                    <div class="hint">
+                        Subfolders become sections · yt-dlp <code>.info.json</code> files are picked
+                        up automatically
                     </div>
                 </div>
-                <button class="icon-btn" id="help-btn" data-tip="Keyboard shortcuts (?)"><svg class="i"><use href="#i-keyboard"/></svg></button>
-            </div>
-        </div>
-    </header>
-
-    <input type="file" id="folder-input" webkitdirectory directory multiple hidden>
-    <input type="file" id="restore-input" accept=".json,application/json" hidden>
-    <input type="file" id="db-import-input" accept=".json,application/json" hidden>
-
-    <main class="wrap">
-        <!-- Landing -->
-        <section id="landing">
-            <div class="drop" id="drop-zone" role="button" tabindex="0" aria-label="Choose a playlist folder">
-                <div class="drop-icon"><svg class="i"><use href="#i-folder"/></svg></div>
-                <h2>Drop your playlist folder here</h2>
-                <p>Get runtimes at any speed, track what you've watched, plan a daily schedule, and play videos right here. Everything is processed locally — nothing leaves your computer.</p>
-                <button class="btn primary" type="button"><svg class="i"><use href="#i-upload"/></svg>Choose folder</button>
-                <div class="hint">Subfolders become sections · yt-dlp <code>.info.json</code> files are picked up automatically</div>
-            </div>
-            <div class="features">
-                <div class="feature"><div class="fi"><svg class="i"><use href="#i-check"/></svg></div><div><b>Watched tracking</b><span>Tick off videos; progress is saved per folder.</span></div></div>
-                <div class="feature"><div class="fi"><svg class="i"><use href="#i-calendar"/></svg></div><div><b>Study planner</b><span>Minutes per day → finish date and a day-by-day plan.</span></div></div>
-                <div class="feature"><div class="fi"><svg class="i"><use href="#i-play"/></svg></div><div><b>Built-in player</b><span>Plays at your speed, resumes where you left off.</span></div></div>
-                <div class="feature"><div class="fi"><svg class="i"><use href="#i-chart"/></svg></div><div><b>Stats &amp; export</b><span>Length distribution, sections, CSV export.</span></div></div>
-            </div>
-            <div class="landing-stats" id="landing-stats"></div>
-            <div class="recent" id="recent"></div>
-        </section>
-
-        <!-- Loading -->
-        <section id="loading">
-            <div class="load-card">
-                <div class="load-title" id="load-title">Analyzing…</div>
-                <div class="load-count" id="load-count">0 / 0 files</div>
-                <div class="bar"><i id="load-bar"></i></div>
-                <div class="load-file" id="load-file"></div>
-                <div class="load-meta"><span id="load-eta"></span><button class="btn small" id="load-cancel">Cancel</button></div>
-            </div>
-        </section>
-
-        <!-- Dashboard -->
-        <section id="dashboard">
-            <div id="notice"></div>
-
-            <div class="speedbar">
-                <div class="sb-label"><svg class="i"><use href="#i-zap"/></svg>Speed</div>
-                <div class="chips" id="chips"></div>
-                <div class="slider-wrap">
-                    <span>0.25x</span>
-                    <input type="range" id="speed" min="0.25" max="5" step="0.05" aria-label="Playback speed">
-                    <span>5x</span>
-                </div>
-                <div class="speed-custom">
-                    <button class="icon-btn sm" id="speed-minus" data-tip="Slower (-0.05x)"><svg class="i" style="width:14px;height:14px"><path d="M5 12h14"/></svg></button>
-                    <label class="speed-input-wrap" data-tip="Type any custom speed (0.25x – 16x)">
-                        <input type="number" id="speed-num" min="0.25" max="16" step="0.05" value="1.50" aria-label="Custom playback speed">
-                        <span>x</span>
-                    </label>
-                    <button class="icon-btn sm" id="speed-plus" data-tip="Faster (+0.05x)"><svg class="i" style="width:14px;height:14px"><path d="M12 5v14M5 12h14"/></svg></button>
-                    <button class="btn small ghost" id="speed-pin-preset" data-tip="Save current speed as a preset chip">+ Preset</button>
-                </div>
-            </div>
-
-            <div class="hero">
-                <div class="panel progress-card">
-                    <div class="ring-row">
-                        <div class="ring">
-                            <svg width="120" height="120" viewBox="0 0 120 120">
-                                <defs><linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--accent)"/><stop offset="1" style="stop-color:var(--accent-2)"/></linearGradient></defs>
-                                <circle class="track" cx="60" cy="60" r="52" stroke-width="10" fill="none"/>
-                                <circle class="val" id="ring-val" cx="60" cy="60" r="52" stroke-width="10" fill="none" stroke-dasharray="326.73" stroke-dashoffset="326.73"/>
-                            </svg>
-                            <div class="ring-center"><div><div class="ring-pct" id="ring-pct">0%</div><div class="ring-sub">watched</div></div></div>
+                <div class="features">
+                    <div class="feature">
+                        <div class="fi">
+                            <svg class="i"><use href="#i-check" /></svg>
                         </div>
                         <div>
-                            <div class="pc-title">Your progress</div>
-                            <div class="pc-count" id="pc-count"></div>
+                            <b>Watched tracking</b
+                            ><span>Tick off videos; progress is saved per folder.</span>
                         </div>
                     </div>
-                    <div>
-                        <div class="kv"><span>Remaining at 1x</span><b id="kv-rem1"></b></div>
-                        <div class="kv"><span id="kv-rems-lbl">Remaining at <span class="js-speed"></span></span><b id="kv-rems"></b></div>
-                        <div class="kv link" id="kv-finish-row" data-tip="Open the planner"><span>Planned finish</span><b id="kv-finish"></b></div>
-                    </div>
-                    <div class="pc-actions">
-                        <button class="btn primary small" id="continue-btn"><svg class="i"><use href="#i-play"/></svg><span id="continue-lbl">Continue watching</span></button>
-                        <button class="btn small ghost" id="reset-btn" data-tip="Clear watched progress for this folder">Reset</button>
-                    </div>
-                </div>
-
-                <div>
-                    <div class="cards-head">
-                        <h3 id="cards-title">Total runtime</h3>
-                        <div class="seg" id="show-seg">
-                            <button data-show="total">Total</button>
-                            <button data-show="remaining">Remaining</button>
+                    <div class="feature">
+                        <div class="fi">
+                            <svg class="i"><use href="#i-calendar" /></svg>
+                        </div>
+                        <div>
+                            <b>Study planner</b
+                            ><span>Minutes per day → finish date and a day-by-day plan.</span>
                         </div>
                     </div>
-                    <div class="cards" id="cards">
-                        <button class="speed-card" data-speed="1" style="--c:#64748b"><div class="sc-label"><span class="sc-name"></span><span class="sc-pill">Active</span></div><div class="sc-time">00:00:00</div><div class="sc-human"></div><div class="sc-saved"></div><div class="sc-meter"><i></i></div></button>
-                        <button class="speed-card" data-speed="1.25" style="--c:#f59e0b"><div class="sc-label"><span class="sc-name"></span><span class="sc-pill">Active</span></div><div class="sc-time">00:00:00</div><div class="sc-human"></div><div class="sc-saved"></div><div class="sc-meter"><i></i></div></button>
-                        <button class="speed-card" data-speed="1.5" style="--c:#10b981"><div class="sc-label"><span class="sc-name"></span><span class="sc-pill">Active</span></div><div class="sc-time">00:00:00</div><div class="sc-human"></div><div class="sc-saved"></div><div class="sc-meter"><i></i></div></button>
-                        <button class="speed-card" data-speed="2" style="--c:#8b5cf6"><div class="sc-label"><span class="sc-name"></span><span class="sc-pill">Active</span></div><div class="sc-time">00:00:00</div><div class="sc-human"></div><div class="sc-saved"></div><div class="sc-meter"><i></i></div></button>
-                        <button class="speed-card custom" data-speed="custom" style="--c:var(--accent)"><div class="sc-label"><span class="sc-name"></span><span class="sc-pill">Active</span></div><div class="sc-time">00:00:00</div><div class="sc-human"></div><div class="sc-saved"></div><div class="sc-meter"><i></i></div></button>
+                    <div class="feature">
+                        <div class="fi">
+                            <svg class="i"><use href="#i-play" /></svg>
+                        </div>
+                        <div>
+                            <b>Built-in player</b
+                            ><span>Plays at your speed, resumes where you left off.</span>
+                        </div>
+                    </div>
+                    <div class="feature">
+                        <div class="fi">
+                            <svg class="i"><use href="#i-chart" /></svg>
+                        </div>
+                        <div>
+                            <b>Stats &amp; export</b
+                            ><span>Length distribution, sections, CSV export.</span>
+                        </div>
                     </div>
                 </div>
-            </div>
-
-            <div class="tabs" role="tablist">
-                <button class="tab on" data-tab="videos" role="tab"><svg class="i"><use href="#i-list"/></svg>Videos <span class="count" id="tc-videos"></span></button>
-                <button class="tab" data-tab="planner" role="tab"><svg class="i"><use href="#i-calendar"/></svg>Planner <span class="count" id="tc-planner"></span></button>
-                <button class="tab" data-tab="stats" role="tab"><svg class="i"><use href="#i-chart"/></svg>Stats</button>
-                <button class="tab" data-tab="tracker" role="tab"><svg class="i"><use href="#i-db"/></svg>Tracker &amp; DB <span class="count" id="tc-tracker"></span></button>
-                <span class="tab-ink" id="tab-ink"></span>
-            </div>
-
-            <!-- Videos -->
-            <section class="tabpanel on" id="tab-videos">
-                <div class="toolbar">
-                    <div class="search">
-                        <svg class="i"><use href="#i-search"/></svg>
-                        <input id="search" type="text" placeholder="Search titles, folders, channels…" autocomplete="off">
-                        <span class="kbd">/</span>
-                    </div>
-                    <div class="seg" id="filter-seg">
-                        <button data-filter="all">All <span class="n"></span></button>
-                        <button data-filter="todo">To watch <span class="n"></span></button>
-                        <button data-filter="done">Watched <span class="n"></span></button>
-                    </div>
-                    <label class="switch" id="group-wrap"><input type="checkbox" id="group-toggle">Group by folder</label>
-                    <button class="btn small ghost" id="collapse-all">Collapse all</button>
-                    <span id="dur-chip"></span>
-                    <span class="spacer"></span>
-                    <span class="result-count" id="result-count"></span>
-                </div>
-
-                <div class="rangebar">
-                    <svg class="i"><use href="#i-layers"/></svg><b>Range</b>
-                    <span>from #</span><input type="number" id="rg-from" min="1" aria-label="Range start">
-                    <span>to #</span><input type="number" id="rg-to" min="1" aria-label="Range end">
-                    <span class="range-out" id="rg-out"></span>
-                    <span class="spacer"></span>
-                    <button class="btn small" id="rg-play"><svg class="i"><use href="#i-play"/></svg>Play range</button>
-                    <button class="btn small" id="rg-mark"><svg class="i"><use href="#i-check"/></svg>Mark watched</button>
-                </div>
-
-                <div class="panel table-wrap">
-                    <table>
-                        <thead>
-                            <tr>
-                                <th class="c-check"><label class="chk" data-tip="Mark all shown videos"><input type="checkbox" id="check-all" aria-label="Mark all shown videos"><span></span></label></th>
-                                <th class="c-num" data-sort="order" data-col="order"># <span class="arrow">▲</span></th>
-                                <th data-sort="title" data-col="title">Title <span class="arrow">▲</span></th>
-                                <th class="num" data-sort="duration" data-col="d1">Length <span class="arrow">▲</span></th>
-                                <th class="num hide-md" data-sort="duration" data-col="d125">1.25x <span class="arrow">▲</span></th>
-                                <th class="num hide-md" data-sort="duration" data-col="d15">1.5x <span class="arrow">▲</span></th>
-                                <th class="num hide-md" data-sort="duration" data-col="d2">2x <span class="arrow">▲</span></th>
-                                <th class="num c-custom" data-sort="duration" data-col="dc"><span id="custom-th">1.50x</span> <span class="arrow">▲</span></th>
-                                <th class="num hide-sm" data-sort="size" data-col="size">Size <span class="arrow">▲</span></th>
-                                <th class="num hide-sm" data-sort="height" data-col="res">Quality <span class="arrow">▲</span></th>
-                                <th class="c-play"></th>
-                            </tr>
-                        </thead>
-                        <tbody id="tbody"></tbody>
-                    </table>
-                </div>
-                <p class="table-hint">Tip: Shift-click checkboxes to mark a whole range · click a title or double-click a row to play it</p>
+                <div class="landing-stats" id="landing-stats"></div>
+                <div class="recent" id="recent"></div>
             </section>
 
-            <!-- Planner -->
-            <section class="tabpanel" id="tab-planner">
-                <div class="planner">
-                    <div class="panel pcard">
-                        <h3><svg class="i"><use href="#i-clock"/></svg>Daily pace</h3>
-                        <p class="desc">How much time can you give this playlist? Uses your speed (<b class="js-speed"></b>) and skips videos you've already watched.</p>
-                        <div class="field">
-                            <label for="pl-mins">Minutes per study day</label>
-                            <div class="field-row">
-                                <input type="range" id="pl-mins-range" min="5" max="240" step="5" style="flex:1;min-width:160px" aria-label="Minutes per day">
-                                <input type="number" class="input" id="pl-mins" min="5" max="720" step="5" style="width:92px">
-                            </div>
-                        </div>
-                        <div class="field">
-                            <span class="lbl">Study days</span>
-                            <div class="days" id="pl-days"></div>
-                        </div>
-                        <div class="field">
-                            <label for="pl-start">Start date</label>
-                            <input type="date" class="input" id="pl-start" style="max-width:200px">
-                        </div>
-                        <div id="pl-result"></div>
+            <!-- Loading -->
+            <section id="loading">
+                <div class="load-card">
+                    <div class="load-title" id="load-title">Analyzing…</div>
+                    <div class="load-count" id="load-count">0 / 0 files</div>
+                    <div class="bar"><i id="load-bar"></i></div>
+                    <div class="load-file" id="load-file"></div>
+                    <div class="load-meta">
+                        <span id="load-eta"></span
+                        ><button class="btn small" id="load-cancel">Cancel</button>
                     </div>
+                </div>
+            </section>
 
-                    <div class="panel pcard">
-                        <h3><svg class="i"><use href="#i-target"/></svg>Finish by a date</h3>
-                        <p class="desc">Pick a deadline to see the daily time or speed you'd need.</p>
-                        <div class="field">
-                            <label for="pl-target">Target date</label>
-                            <div class="field-row">
-                                <input type="date" class="input" id="pl-target">
-                                <div class="chips" id="tg-quick">
-                                    <button class="chip" data-add="7">+1 week</button>
-                                    <button class="chip" data-add="14">+2 weeks</button>
-                                    <button class="chip" data-add="30">+1 month</button>
-                                    <button class="chip" data-add="90">+3 months</button>
+            <!-- Dashboard -->
+            <section id="dashboard">
+                <div id="notice"></div>
+
+                <div class="speedbar">
+                    <div class="sb-label">
+                        <svg class="i"><use href="#i-zap" /></svg>Speed
+                    </div>
+                    <div class="chips" id="chips"></div>
+                    <div class="slider-wrap">
+                        <span>0.25x</span>
+                        <input
+                            type="range"
+                            id="speed"
+                            min="0.25"
+                            max="5"
+                            step="0.05"
+                            aria-label="Playback speed"
+                        />
+                        <span>5x</span>
+                    </div>
+                    <div class="speed-custom">
+                        <button class="icon-btn sm" id="speed-minus" data-tip="Slower (-0.05x)">
+                            <svg class="i" style="width: 14px; height: 14px">
+                                <use href="#i-minus" />
+                            </svg>
+                        </button>
+                        <label
+                            class="speed-input-wrap"
+                            data-tip="Type any custom speed (0.25x – 16x)"
+                        >
+                            <input
+                                type="number"
+                                id="speed-num"
+                                min="0.25"
+                                max="16"
+                                step="0.05"
+                                value="1.50"
+                                aria-label="Custom playback speed"
+                            />
+                            <span>x</span>
+                        </label>
+                        <button class="icon-btn sm" id="speed-plus" data-tip="Faster (+0.05x)">
+                            <svg class="i" style="width: 14px; height: 14px">
+                                <use href="#i-plus" />
+                            </svg>
+                        </button>
+                        <button
+                            class="btn small ghost"
+                            id="speed-pin-preset"
+                            data-tip="Save current speed as a preset chip"
+                        >
+                            + Preset
+                        </button>
+                    </div>
+                </div>
+
+                <div class="hero">
+                    <div class="panel progress-card">
+                        <div class="ring-row">
+                            <div class="ring">
+                                <svg width="120" height="120" viewBox="0 0 120 120">
+                                    <defs>
+                                        <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
+                                            <stop offset="0" style="stop-color: var(--accent)" />
+                                            <stop offset="1" style="stop-color: var(--accent-2)" />
+                                        </linearGradient>
+                                    </defs>
+                                    <circle
+                                        class="track"
+                                        cx="60"
+                                        cy="60"
+                                        r="52"
+                                        stroke-width="10"
+                                        fill="none"
+                                    />
+                                    <circle
+                                        class="val"
+                                        id="ring-val"
+                                        cx="60"
+                                        cy="60"
+                                        r="52"
+                                        stroke-width="10"
+                                        fill="none"
+                                        stroke-dasharray="326.73"
+                                        stroke-dashoffset="326.73"
+                                    />
+                                </svg>
+                                <div class="ring-center">
+                                    <div>
+                                        <div class="ring-pct" id="ring-pct">0%</div>
+                                        <div class="ring-sub">watched</div>
+                                    </div>
                                 </div>
                             </div>
+                            <div>
+                                <div class="pc-title">Your progress</div>
+                                <div class="pc-count" id="pc-count"></div>
+                            </div>
                         </div>
-                        <div id="tg-out"></div>
-                    </div>
-
-                    <div class="panel pcard schedule">
-                        <div class="sched-head">
-                            <h3><svg class="i"><use href="#i-calendar"/></svg>Day-by-day schedule</h3>
-                            <button class="btn small" id="sched-csv"><svg class="i"><use href="#i-download"/></svg>Export</button>
+                        <div>
+                            <div class="kv"><span>Remaining at 1x</span><b id="kv-rem1"></b></div>
+                            <div class="kv">
+                                <span id="kv-rems-lbl"
+                                    >Remaining at <span class="js-speed"></span></span
+                                ><b id="kv-rems"></b>
+                            </div>
+                            <div class="kv link" id="kv-finish-row" data-tip="Open the planner">
+                                <span>Planned finish</span><b id="kv-finish"></b>
+                            </div>
                         </div>
-                        <div class="sched-list" id="sched-list"></div>
-                        <div class="sched-more" id="sched-more"></div>
+                        <div class="pc-actions">
+                            <button class="btn primary small" id="continue-btn">
+                                <svg class="i"><use href="#i-play" /></svg
+                                ><span id="continue-lbl">Continue watching</span>
+                            </button>
+                            <button
+                                class="btn small ghost"
+                                id="reset-btn"
+                                data-tip="Clear watched progress for this folder"
+                            >
+                                Reset
+                            </button>
+                        </div>
                     </div>
-                </div>
-            </section>
 
-            <!-- Stats -->
-            <section class="tabpanel" id="tab-stats">
-                <div id="stats-body"></div>
-            </section>
-
-            <!-- Tracker & DB -->
-            <section class="tabpanel" id="tab-tracker">
-                <div id="tracker-body"></div>
-            </section>
-        </section>
-    </main>
-
-    <!-- Drag overlay -->
-    <div id="drag-overlay"><div class="drag-box"><svg class="i"><use href="#i-upload"/></svg>Drop the folder to analyze it</div></div>
-
-    <!-- Player -->
-    <div class="modal" id="player-modal" aria-hidden="true">
-        <div class="player" role="dialog" aria-modal="true" aria-labelledby="pv-title">
-            <div class="player-stage" id="pv-stage">
-                <video id="pv" playsinline></video>
-                <div class="player-head">
-                    <div class="ph-text">
-                        <div class="player-title" id="pv-title"></div>
-                        <div class="player-sub" id="pv-sub"></div>
-                    </div>
-                    <button class="icon-btn sm" id="pv-star" data-tip="Star / favorite video"><svg class="i"><use href="#i-star"/></svg></button>
-                    <button class="btn small ghost" id="pv-notes-btn" data-tip="Show or hide notes &amp; bookmarks panel"><svg class="i"><use href="#i-note"/></svg>Notes &amp; Bookmarks <span class="badge" id="pv-bm-count">0</span></button>
-                    <button class="icon-btn" id="pv-close" data-tip="Close (Esc)"><svg class="i"><use href="#i-x"/></svg></button>
-                </div>
-                <div class="pv-hud" id="pv-hud">1.50x</div>
-                <div class="player-err" id="pv-err">
                     <div>
-                        <svg class="i"><use href="#i-alert"/></svg>
-                        <p id="pv-err-msg"><b style="color:#fff">This browser can't play this file.</b><br>Its codec isn't supported (common with some .mkv / .avi files). Open it in your media player instead — you can still mark it watched here.</p>
-                        <div class="un-btns">
-                            <button class="btn primary" id="pv-reconnect-btn" style="display:none"><svg class="i"><use href="#i-folder"/></svg>Reconnect folder</button>
-                            <button class="btn" id="pv-err-next">Skip to next</button>
+                        <div class="cards-head">
+                            <h3 id="cards-title">Total runtime</h3>
+                            <div class="seg" id="show-seg">
+                                <button data-show="total">Total</button>
+                                <button data-show="remaining">Remaining</button>
+                            </div>
+                        </div>
+                        <div class="cards" id="cards">
+                            <button class="speed-card" data-speed="1" style="--c: #64748b">
+                                <div class="sc-label">
+                                    <span class="sc-name"></span><span class="sc-pill">Active</span>
+                                </div>
+                                <div class="sc-time">00:00:00</div>
+                                <div class="sc-human"></div>
+                                <div class="sc-saved"></div>
+                                <div class="sc-meter"><i></i></div>
+                            </button>
+                            <button class="speed-card" data-speed="1.25" style="--c: #f59e0b">
+                                <div class="sc-label">
+                                    <span class="sc-name"></span><span class="sc-pill">Active</span>
+                                </div>
+                                <div class="sc-time">00:00:00</div>
+                                <div class="sc-human"></div>
+                                <div class="sc-saved"></div>
+                                <div class="sc-meter"><i></i></div>
+                            </button>
+                            <button class="speed-card" data-speed="1.5" style="--c: #10b981">
+                                <div class="sc-label">
+                                    <span class="sc-name"></span><span class="sc-pill">Active</span>
+                                </div>
+                                <div class="sc-time">00:00:00</div>
+                                <div class="sc-human"></div>
+                                <div class="sc-saved"></div>
+                                <div class="sc-meter"><i></i></div>
+                            </button>
+                            <button class="speed-card" data-speed="2" style="--c: #8b5cf6">
+                                <div class="sc-label">
+                                    <span class="sc-name"></span><span class="sc-pill">Active</span>
+                                </div>
+                                <div class="sc-time">00:00:00</div>
+                                <div class="sc-human"></div>
+                                <div class="sc-saved"></div>
+                                <div class="sc-meter"><i></i></div>
+                            </button>
+                            <button
+                                class="speed-card custom"
+                                data-speed="custom"
+                                style="--c: var(--accent)"
+                            >
+                                <div class="sc-label">
+                                    <span class="sc-name"></span><span class="sc-pill">Active</span>
+                                </div>
+                                <div class="sc-time">00:00:00</div>
+                                <div class="sc-human"></div>
+                                <div class="sc-saved"></div>
+                                <div class="sc-meter"><i></i></div>
+                            </button>
                         </div>
                     </div>
                 </div>
-                <div class="upnext-ov" id="upnext-ov">
-                    <div>
-                        <div class="un-label">Up next in <b id="un-count">5</b></div>
-                        <div class="un-title" id="un-title"></div>
-                        <div class="un-btns">
-                            <button class="btn primary" id="un-play"><svg class="i"><use href="#i-play"/></svg>Play now</button>
-                            <button class="btn" id="un-cancel">Cancel</button>
+
+                <div class="tabs" role="tablist">
+                    <button class="tab on" data-tab="videos" role="tab">
+                        <svg class="i"><use href="#i-list" /></svg>Videos
+                        <span class="count" id="tc-videos"></span>
+                    </button>
+                    <button class="tab" data-tab="planner" role="tab">
+                        <svg class="i"><use href="#i-calendar" /></svg>Planner
+                        <span class="count" id="tc-planner"></span>
+                    </button>
+                    <button class="tab" data-tab="stats" role="tab">
+                        <svg class="i"><use href="#i-chart" /></svg>Stats
+                    </button>
+                    <button class="tab" data-tab="tracker" role="tab">
+                        <svg class="i"><use href="#i-db" /></svg>Tracker &amp; DB
+                        <span class="count" id="tc-tracker"></span>
+                    </button>
+                    <span class="tab-ink" id="tab-ink"></span>
+                </div>
+
+                <!-- Videos -->
+                <section class="tabpanel on" id="tab-videos">
+                    <div class="toolbar">
+                        <div class="search">
+                            <svg class="i"><use href="#i-search" /></svg>
+                            <input
+                                id="search"
+                                type="text"
+                                placeholder="Search titles, folders, channels…"
+                                autocomplete="off"
+                            />
+                            <span class="kbd">/</span>
+                        </div>
+                        <div class="seg" id="filter-seg">
+                            <button data-filter="all">All <span class="n"></span></button>
+                            <button data-filter="todo">To watch <span class="n"></span></button>
+                            <button data-filter="done">Watched <span class="n"></span></button>
+                        </div>
+                        <label class="switch" id="group-wrap"
+                            ><input type="checkbox" id="group-toggle" />Group by folder</label
+                        >
+                        <button class="btn small ghost" id="collapse-all">Collapse all</button>
+                        <span id="dur-chip"></span>
+                        <span class="spacer"></span>
+                        <span class="result-count" id="result-count"></span>
+                    </div>
+
+                    <div class="rangebar">
+                        <svg class="i"><use href="#i-layers" /></svg><b>Range</b> <span>from #</span
+                        ><input type="number" id="rg-from" min="1" aria-label="Range start" />
+                        <span>to #</span
+                        ><input type="number" id="rg-to" min="1" aria-label="Range end" />
+                        <span class="range-out" id="rg-out"></span>
+                        <span class="spacer"></span>
+                        <button class="btn small" id="rg-play">
+                            <svg class="i"><use href="#i-play" /></svg>Play range
+                        </button>
+                        <button class="btn small" id="rg-mark">
+                            <svg class="i"><use href="#i-check" /></svg>Mark watched
+                        </button>
+                    </div>
+
+                    <div class="panel table-wrap">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th class="c-check">
+                                        <label class="chk" data-tip="Mark all shown videos"
+                                            ><input
+                                                type="checkbox"
+                                                id="check-all"
+                                                aria-label="Mark all shown videos" /><span></span
+                                        ></label>
+                                    </th>
+                                    <th class="c-num" data-sort="order" data-col="order">
+                                        # <span class="arrow">▲</span>
+                                    </th>
+                                    <th data-sort="title" data-col="title">
+                                        Title <span class="arrow">▲</span>
+                                    </th>
+                                    <th class="num" data-sort="duration" data-col="d1">
+                                        Length <span class="arrow">▲</span>
+                                    </th>
+                                    <th class="num hide-md" data-sort="duration" data-col="d125">
+                                        1.25x <span class="arrow">▲</span>
+                                    </th>
+                                    <th class="num hide-md" data-sort="duration" data-col="d15">
+                                        1.5x <span class="arrow">▲</span>
+                                    </th>
+                                    <th class="num hide-md" data-sort="duration" data-col="d2">
+                                        2x <span class="arrow">▲</span>
+                                    </th>
+                                    <th class="num c-custom" data-sort="duration" data-col="dc">
+                                        <span id="custom-th">1.50x</span>
+                                        <span class="arrow">▲</span>
+                                    </th>
+                                    <th class="num hide-sm" data-sort="size" data-col="size">
+                                        Size <span class="arrow">▲</span>
+                                    </th>
+                                    <th class="num hide-sm" data-sort="height" data-col="res">
+                                        Quality <span class="arrow">▲</span>
+                                    </th>
+                                    <th class="c-play"></th>
+                                </tr>
+                            </thead>
+                            <tbody id="tbody"></tbody>
+                        </table>
+                    </div>
+                    <p class="table-hint">
+                        Tip: Shift-click checkboxes to mark a whole range · click a title or
+                        double-click a row to play it
+                    </p>
+                </section>
+
+                <!-- Planner -->
+                <section class="tabpanel" id="tab-planner">
+                    <div class="planner">
+                        <div class="panel pcard">
+                            <h3>
+                                <svg class="i"><use href="#i-clock" /></svg>Daily pace
+                            </h3>
+                            <p class="desc">
+                                How much time can you give this playlist? Uses your speed (<b
+                                    class="js-speed"
+                                ></b
+                                >) and skips videos you've already watched.
+                            </p>
+                            <div class="field">
+                                <label for="pl-mins">Minutes per study day</label>
+                                <div class="field-row">
+                                    <input
+                                        type="range"
+                                        id="pl-mins-range"
+                                        min="5"
+                                        max="240"
+                                        step="5"
+                                        style="flex: 1; min-width: 160px"
+                                        aria-label="Minutes per day"
+                                    />
+                                    <input
+                                        type="number"
+                                        class="input"
+                                        id="pl-mins"
+                                        min="5"
+                                        max="720"
+                                        step="5"
+                                        style="width: 92px"
+                                    />
+                                </div>
+                            </div>
+                            <div class="field">
+                                <span class="lbl">Study days</span>
+                                <div class="days" id="pl-days"></div>
+                            </div>
+                            <div class="field">
+                                <label for="pl-start">Start date</label>
+                                <input
+                                    type="date"
+                                    class="input"
+                                    id="pl-start"
+                                    style="max-width: 200px"
+                                />
+                            </div>
+                            <div id="pl-result"></div>
+                        </div>
+
+                        <div class="panel pcard">
+                            <h3>
+                                <svg class="i"><use href="#i-target" /></svg>Finish by a date
+                            </h3>
+                            <p class="desc">
+                                Pick a deadline to see the daily time or speed you'd need.
+                            </p>
+                            <div class="field">
+                                <label for="pl-target">Target date</label>
+                                <div class="field-row">
+                                    <input type="date" class="input" id="pl-target" />
+                                    <div class="chips" id="tg-quick">
+                                        <button class="chip" data-add="7">+1 week</button>
+                                        <button class="chip" data-add="14">+2 weeks</button>
+                                        <button class="chip" data-add="30">+1 month</button>
+                                        <button class="chip" data-add="90">+3 months</button>
+                                    </div>
+                                </div>
+                            </div>
+                            <div id="tg-out"></div>
+                        </div>
+
+                        <div class="panel pcard schedule">
+                            <div class="sched-head">
+                                <h3>
+                                    <svg class="i"><use href="#i-calendar" /></svg>Day-by-day
+                                    schedule
+                                </h3>
+                                <button class="btn small" id="sched-csv">
+                                    <svg class="i"><use href="#i-download" /></svg>Export
+                                </button>
+                            </div>
+                            <div class="sched-list" id="sched-list"></div>
+                            <div class="sched-more" id="sched-more"></div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Stats -->
+                <section class="tabpanel" id="tab-stats">
+                    <div id="stats-body"></div>
+                </section>
+
+                <!-- Tracker & DB -->
+                <section class="tabpanel" id="tab-tracker">
+                    <div id="tracker-body"></div>
+                </section>
+            </section>
+        </main>
+
+        <!-- Drag overlay -->
+        <div id="drag-overlay">
+            <div class="drag-box">
+                <svg class="i"><use href="#i-upload" /></svg>Drop the folder to analyze it
+            </div>
+        </div>
+
+        <!-- Player -->
+        <div class="modal" id="player-modal" aria-hidden="true">
+            <div class="player" role="dialog" aria-modal="true" aria-labelledby="pv-title">
+                <div class="player-stage" id="pv-stage">
+                    <video id="pv" playsinline></video>
+                    <div class="player-head">
+                        <div class="ph-text">
+                            <div class="player-title" id="pv-title"></div>
+                            <div class="player-sub" id="pv-sub"></div>
+                        </div>
+                        <button class="icon-btn sm" id="pv-star" data-tip="Star / favorite video">
+                            <svg class="i"><use href="#i-star" /></svg>
+                        </button>
+                        <button
+                            class="btn small ghost"
+                            id="pv-notes-btn"
+                            data-tip="Show or hide notes &amp; bookmarks panel"
+                        >
+                            <svg class="i"><use href="#i-note" /></svg>Notes &amp; Bookmarks
+                            <span class="badge" id="pv-bm-count">0</span>
+                        </button>
+                        <button class="icon-btn" id="pv-close" data-tip="Close (Esc)">
+                            <svg class="i"><use href="#i-x" /></svg>
+                        </button>
+                    </div>
+                    <div class="pv-hud" id="pv-hud">1.50x</div>
+                    <div class="player-err" id="pv-err">
+                        <div>
+                            <svg class="i"><use href="#i-alert" /></svg>
+                            <p id="pv-err-msg">
+                                <b style="color: #fff">This browser can't play this file.</b
+                                ><br />Its codec isn't supported (common with some .mkv / .avi
+                                files). Open it in your media player instead — you can still mark it
+                                watched here.
+                            </p>
+                            <div class="un-btns">
+                                <button
+                                    class="btn primary"
+                                    id="pv-reconnect-btn"
+                                    style="display: none"
+                                >
+                                    <svg class="i"><use href="#i-folder" /></svg>Reconnect folder
+                                </button>
+                                <button class="btn" id="pv-err-next">Skip to next</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="upnext-ov" id="upnext-ov">
+                        <div>
+                            <div class="un-label">Up next in <b id="un-count">5</b></div>
+                            <div class="un-title" id="un-title"></div>
+                            <div class="un-btns">
+                                <button class="btn primary" id="un-play">
+                                    <svg class="i"><use href="#i-play" /></svg>Play now
+                                </button>
+                                <button class="btn" id="un-cancel">Cancel</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="player-foot" id="pv-foot">
+                        <div class="pv-seek-wrap" id="pv-seek-wrap">
+                            <input
+                                type="range"
+                                id="pv-seek"
+                                min="0"
+                                max="1000"
+                                step="1"
+                                value="0"
+                                aria-label="Seek video"
+                            />
+                            <div class="pv-bm-marks" id="pv-bm-marks"></div>
+                            <div class="pv-seek-tip" id="pv-seek-tip">0:00</div>
+                        </div>
+                        <div class="pf-row">
+                            <button
+                                class="icon-btn"
+                                id="pv-playpause"
+                                data-tip="Play / Pause (Space)"
+                            >
+                                <svg class="i"><use href="#i-play" /></svg>
+                            </button>
+                            <button class="icon-btn" id="pv-prev" data-tip="Previous (P)">
+                                <svg class="i"><use href="#i-prev" /></svg>
+                            </button>
+                            <button class="icon-btn" id="pv-next" data-tip="Next (N)">
+                                <svg class="i"><use href="#i-next" /></svg>
+                            </button>
+                            <span class="pv-time" id="pv-time">0:00 / 0:00</span>
+                            <div class="pv-vol-wrap">
+                                <button class="icon-btn sm" id="pv-mute" data-tip="Mute / Unmute">
+                                    <svg class="i"><use href="#i-vol" /></svg>
+                                </button>
+                                <input
+                                    type="range"
+                                    id="pv-vol"
+                                    min="0"
+                                    max="1"
+                                    step="0.02"
+                                    value="1"
+                                    aria-label="Volume"
+                                />
+                            </div>
+                            <div class="chips" id="pv-chips"></div>
+                            <div class="pv-speed-studio">
+                                <button
+                                    class="icon-btn sm"
+                                    id="pv-sp-minus"
+                                    data-tip="Slower (-0.05x)"
+                                >
+                                    <svg class="i" style="width: 14px; height: 14px">
+                                        <use href="#i-minus" />
+                                    </svg>
+                                </button>
+                                <input
+                                    type="range"
+                                    id="pv-speed-range"
+                                    min="0.25"
+                                    max="5"
+                                    step="0.05"
+                                    aria-label="Player playback speed"
+                                />
+                                <button
+                                    class="icon-btn sm"
+                                    id="pv-sp-plus"
+                                    data-tip="Faster (+0.05x)"
+                                >
+                                    <svg class="i" style="width: 14px; height: 14px">
+                                        <use href="#i-plus" />
+                                    </svg>
+                                </button>
+                                <input
+                                    type="number"
+                                    class="pv-speed-num"
+                                    id="pv-speed-num"
+                                    min="0.25"
+                                    max="16"
+                                    step="0.05"
+                                    aria-label="Custom speed in player"
+                                />
+                                <button
+                                    class="btn small ghost"
+                                    id="pv-sp-1x"
+                                    data-tip="Reset to 1.00x (0)"
+                                >
+                                    1x
+                                </button>
+                                <button
+                                    class="btn small"
+                                    id="pv-pin-speed"
+                                    data-tip="Remember this speed specifically for this video"
+                                >
+                                    <svg class="i" style="width: 14px; height: 14px">
+                                        <use href="#i-pin" /></svg
+                                    ><span id="pv-pin-lbl">Pin to video</span>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="pf-row">
+                            <label class="switch"
+                                ><input type="checkbox" id="pv-autoplay" />Autoplay next</label
+                            >
+                            <button
+                                class="btn small"
+                                id="pv-bm-add"
+                                data-tip="Add bookmark at current timestamp (B)"
+                            >
+                                <svg class="i"><use href="#i-bookmark" /></svg>+ Bookmark
+                            </button>
+                            <span class="pv-audio-warn" id="pv-audio-warn" style="display: none"
+                                >Note: some browsers mute audio above 4x</span
+                            >
+                            <span class="upnext-line" id="pv-upnext"></span>
+                            <button class="btn small" id="pv-watched"></button>
+                            <button
+                                class="icon-btn sm"
+                                id="pv-pip"
+                                data-tip="Picture-in-Picture"
+                                style="display: none"
+                            >
+                                <svg class="i"><use href="#i-pip" /></svg>
+                            </button>
+                            <button class="icon-btn sm" id="pv-fs" data-tip="Fullscreen (F)">
+                                <svg class="i"><use href="#i-max" /></svg>
+                            </button>
                         </div>
                     </div>
                 </div>
-                <div class="player-foot" id="pv-foot">
-                    <div class="pv-seek-wrap" id="pv-seek-wrap">
-                        <input type="range" id="pv-seek" min="0" max="1000" step="1" value="0" aria-label="Seek video">
-                        <div class="pv-bm-marks" id="pv-bm-marks"></div>
-                        <div class="pv-seek-tip" id="pv-seek-tip">0:00</div>
-                    </div>
-                    <div class="pf-row">
-                        <button class="icon-btn" id="pv-playpause" data-tip="Play / Pause (Space)"><svg class="i"><use href="#i-play"/></svg></button>
-                        <button class="icon-btn" id="pv-prev" data-tip="Previous (P)"><svg class="i"><use href="#i-prev"/></svg></button>
-                        <button class="icon-btn" id="pv-next" data-tip="Next (N)"><svg class="i"><use href="#i-next"/></svg></button>
-                        <span class="pv-time" id="pv-time">0:00 / 0:00</span>
-                        <div class="pv-vol-wrap">
-                            <button class="icon-btn sm" id="pv-mute" data-tip="Mute / Unmute"><svg class="i"><use href="#i-vol"/></svg></button>
-                            <input type="range" id="pv-vol" min="0" max="1" step="0.02" value="1" aria-label="Volume">
+                <div class="pv-study" id="pv-study">
+                    <div class="pv-study-grid">
+                        <div>
+                            <div
+                                style="
+                                    display: flex;
+                                    align-items: center;
+                                    justify-content: space-between;
+                                    gap: 8px;
+                                    margin-bottom: 6px;
+                                "
+                            >
+                                <b style="font-size: 0.85rem">Timestamped bookmarks</b>
+                                <span
+                                    class="muted"
+                                    style="font-size: 0.76rem"
+                                    id="pv-watch-stat"
+                                ></span>
+                            </div>
+                            <div style="display: flex; gap: 6px; margin-bottom: 8px">
+                                <input
+                                    type="text"
+                                    class="input"
+                                    id="pv-bm-label"
+                                    placeholder="Bookmark label (optional)…"
+                                    style="flex: 1; padding: 6px 10px; font-size: 0.84rem"
+                                />
+                                <button class="btn small primary" id="pv-bm-save">
+                                    Save @ now
+                                </button>
+                            </div>
+                            <div class="bm-row" id="pv-bm-list"></div>
                         </div>
-                        <div class="chips" id="pv-chips"></div>
-                        <div class="pv-speed-studio">
-                            <button class="icon-btn sm" id="pv-sp-minus" data-tip="Slower (-0.05x)"><svg class="i" style="width:14px;height:14px"><path d="M5 12h14"/></svg></button>
-                            <input type="range" id="pv-speed-range" min="0.25" max="5" step="0.05" aria-label="Player playback speed">
-                            <button class="icon-btn sm" id="pv-sp-plus" data-tip="Faster (+0.05x)"><svg class="i" style="width:14px;height:14px"><path d="M12 5v14M5 12h14"/></svg></button>
-                            <input type="number" class="pv-speed-num" id="pv-speed-num" min="0.25" max="16" step="0.05" aria-label="Custom speed in player">
-                            <button class="btn small ghost" id="pv-sp-1x" data-tip="Reset to 1.00x (0)">1x</button>
-                            <button class="btn small" id="pv-pin-speed" data-tip="Remember this speed specifically for this video"><svg class="i" style="width:14px;height:14px"><use href="#i-pin"/></svg><span id="pv-pin-lbl">Pin to video</span></button>
+                        <div>
+                            <div
+                                style="
+                                    display: flex;
+                                    align-items: center;
+                                    justify-content: space-between;
+                                    gap: 8px;
+                                    margin-bottom: 6px;
+                                "
+                            >
+                                <b style="font-size: 0.85rem">Video notes</b>
+                                <span class="muted" style="font-size: 0.76rem" id="pv-notes-status"
+                                    >Auto-saved to DB</span
+                                >
+                            </div>
+                            <textarea
+                                class="textarea"
+                                id="pv-notes"
+                                placeholder="Write key takeaways, formulas, or timestamps for this video…"
+                            ></textarea>
                         </div>
-                    </div>
-                    <div class="pf-row">
-                        <label class="switch"><input type="checkbox" id="pv-autoplay">Autoplay next</label>
-                        <button class="btn small" id="pv-bm-add" data-tip="Add bookmark at current timestamp (B)"><svg class="i"><use href="#i-bookmark"/></svg>+ Bookmark</button>
-                        <span class="pv-audio-warn" id="pv-audio-warn" style="display:none">Note: some browsers mute audio above 4x</span>
-                        <span class="upnext-line" id="pv-upnext"></span>
-                        <button class="btn small" id="pv-watched"></button>
-                        <button class="icon-btn sm" id="pv-pip" data-tip="Picture-in-Picture" style="display:none"><svg class="i"><use href="#i-pip"/></svg></button>
-                        <button class="icon-btn sm" id="pv-fs" data-tip="Fullscreen (F)"><svg class="i"><use href="#i-max"/></svg></button>
                     </div>
                 </div>
             </div>
-            <div class="pv-study" id="pv-study">
-                <div class="pv-study-grid">
-                    <div>
-                        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">
-                            <b style="font-size:.85rem">Timestamped bookmarks</b>
-                            <span class="muted" style="font-size:.76rem" id="pv-watch-stat"></span>
-                        </div>
-                        <div style="display:flex;gap:6px;margin-bottom:8px">
-                            <input type="text" class="input" id="pv-bm-label" placeholder="Bookmark label (optional)…" style="flex:1;padding:6px 10px;font-size:.84rem">
-                            <button class="btn small primary" id="pv-bm-save">Save @ now</button>
-                        </div>
-                        <div class="bm-row" id="pv-bm-list"></div>
-                    </div>
-                    <div>
-                        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">
-                            <b style="font-size:.85rem">Video notes</b>
-                            <span class="muted" style="font-size:.76rem" id="pv-notes-status">Auto-saved to DB</span>
-                        </div>
-                        <textarea class="textarea" id="pv-notes" placeholder="Write key takeaways, formulas, or timestamps for this video…"></textarea>
-                    </div>
+        </div>
+
+        <!-- Video Notes / Speed / Bookmarks Modal -->
+        <div class="modal" id="video-modal" aria-hidden="true">
+            <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="vm-title">
+                <h3>
+                    <span
+                        id="vm-title"
+                        style="
+                            overflow: hidden;
+                            text-overflow: ellipsis;
+                            white-space: nowrap;
+                            padding-right: 10px;
+                        "
+                        >Video details</span
+                    ><button class="icon-btn sm" data-close>
+                        <svg class="i"><use href="#i-x" /></svg>
+                    </button>
+                </h3>
+                <div id="vm-body"></div>
+            </div>
+        </div>
+
+        <!-- Quick DB Modal -->
+        <div class="modal" id="db-modal" aria-hidden="true">
+            <div
+                class="dialog"
+                style="width: min(720px, 100%)"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="dbm-title"
+            >
+                <h3>
+                    <span id="dbm-title">Lite Database Manager</span
+                    ><button class="icon-btn sm" data-close>
+                        <svg class="i"><use href="#i-x" /></svg>
+                    </button>
+                </h3>
+                <div id="dbm-body"></div>
+            </div>
+        </div>
+
+        <!-- Shortcuts -->
+        <div class="modal" id="help-modal" aria-hidden="true">
+            <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="help-title">
+                <h3>
+                    <span id="help-title">Keyboard shortcuts</span
+                    ><button class="icon-btn sm" data-close>
+                        <svg class="i"><use href="#i-x" /></svg>
+                    </button>
+                </h3>
+                <div class="keys">
+                    <span class="kbd">O</span><span>Open a folder</span> <span class="kbd">/</span
+                    ><span>Search videos</span> <span class="kbd">[ &nbsp; ]</span
+                    ><span>Slower / faster by 0.25x (Shift for 0.05x)</span>
+                    <span class="kbd">0</span><span>Reset playback speed to 1.00x</span>
+                    <span class="kbd">1 2 3 4</span
+                    ><span>Videos / Planner / Stats / Tracker &amp; DB tab</span>
+                    <span class="kbd">C</span><span>Continue watching</span>
+                    <span class="kbd">Space</span><span>Play / pause (player)</span>
+                    <span class="kbd">← →</span><span>Seek 10 seconds (player)</span>
+                    <span class="kbd">N &nbsp; P</span><span>Next / previous video (player)</span>
+                    <span class="kbd">M</span><span>Mark current video watched (player)</span>
+                    <span class="kbd">B</span><span>Add bookmark at current time (player)</span>
+                    <span class="kbd">F</span><span>Toggle fullscreen (player)</span>
+                    <span class="kbd">Esc</span><span>Close dialogs</span>
                 </div>
             </div>
         </div>
-    </div>
 
-    <!-- Video Notes / Speed / Bookmarks Modal -->
-    <div class="modal" id="video-modal" aria-hidden="true">
-        <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="vm-title">
-            <h3><span id="vm-title" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-right:10px">Video details</span><button class="icon-btn sm" data-close><svg class="i"><use href="#i-x"/></svg></button></h3>
-            <div id="vm-body"></div>
-        </div>
-    </div>
+        <!-- Empty popup containers filled dynamically for toast messages and hover tooltips -->
+        <div id="toasts"></div>
+        <div id="tip" role="tooltip"></div>
 
-    <!-- Quick DB Modal -->
-    <div class="modal" id="db-modal" aria-hidden="true">
-        <div class="dialog" style="width:min(720px, 100%)" role="dialog" aria-modal="true" aria-labelledby="dbm-title">
-            <h3><span id="dbm-title">Lite Database Manager</span><button class="icon-btn sm" data-close><svg class="i"><use href="#i-x"/></svg></button></h3>
-            <div id="dbm-body"></div>
-        </div>
-    </div>
-
-    <!-- Shortcuts -->
-    <div class="modal" id="help-modal" aria-hidden="true">
-        <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="help-title">
-            <h3><span id="help-title">Keyboard shortcuts</span><button class="icon-btn sm" data-close><svg class="i"><use href="#i-x"/></svg></button></h3>
-            <div class="keys">
-                <span class="kbd">O</span><span>Open a folder</span>
-                <span class="kbd">/</span><span>Search videos</span>
-                <span class="kbd">[ &nbsp; ]</span><span>Slower / faster by 0.25x (Shift for 0.05x)</span>
-                <span class="kbd">0</span><span>Reset playback speed to 1.00x</span>
-                <span class="kbd">1 2 3 4</span><span>Videos / Planner / Stats / Tracker &amp; DB tab</span>
-                <span class="kbd">C</span><span>Continue watching</span>
-                <span class="kbd">Space</span><span>Play / pause (player)</span>
-                <span class="kbd">← →</span><span>Seek 10 seconds (player)</span>
-                <span class="kbd">N &nbsp; P</span><span>Next / previous video (player)</span>
-                <span class="kbd">M</span><span>Mark current video watched (player)</span>
-                <span class="kbd">B</span><span>Add bookmark at current time (player)</span>
-                <span class="kbd">F</span><span>Toggle fullscreen (player)</span>
-                <span class="kbd">Esc</span><span>Close dialogs</span>
-            </div>
-        </div>
-    </div>
-
-    <div id="toasts"></div>
-    <div id="tip" role="tooltip"></div>
-
-    <script defer src="js/utils.js"></script>
-    <script defer src="js/db.js"></script>
-    <script defer src="js/state.js"></script>
-    <script defer src="js/intake.js"></script>
-    <script defer src="js/views.js"></script>
-    <script defer src="js/tracker.js"></script>
-    <script defer src="js/player.js"></script>
-    <script defer src="js/app.js"></script>
-</body>
+        <!--
+            Ordered classic "defer" scripts (loaded after HTML is ready):
+            Classic scripts instead of ES modules ensure double-clicking index.html
+            directly via file:// works in every browser with zero CORS errors.
+        -->
+        <script defer src="js/utils.js"></script>
+        <script defer src="js/db.js"></script>
+        <script defer src="js/state.js"></script>
+        <script defer src="js/intake.js"></script>
+        <script defer src="js/views.js"></script>
+        <script defer src="js/tracker.js"></script>
+        <script defer src="js/player.js"></script>
+        <script defer src="js/app.js"></script>
+    </body>
 </html>

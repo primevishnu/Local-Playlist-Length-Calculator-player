@@ -1,9 +1,13 @@
 /* ==========================================================================
    File System Intake, Metadata Probing & Playlist Loading
+   Reads local video folders chosen by the user (via folder picker or drag-and-
+   drop), measures video lengths right in the browser without uploading files,
+   merges optional yt-dlp .info.json metadata, and saves playlists to the DB.
    ========================================================================== */
 
 const hasFiles = e => Array.from(e.dataTransfer?.types || []).includes('Files');
 
+/** Recursively walks a Chromium DirectoryHandle into a flat list of `{ file, path }` entries. */
 async function filesFromDirectoryHandle(dirHandle) {
     const files = [];
     async function walk(handle, prefix) {
@@ -20,12 +24,17 @@ async function filesFromDirectoryHandle(dirHandle) {
     return { files, root: dirHandle.name, handle: dirHandle };
 }
 
+/** Extracts dropped files and nested subfolders from a browser drag-and-drop event. */
 async function entriesFromDrop(dt) {
     const entries = Array.from(dt.items || [])
         .filter(i => i.kind === 'file')
         .map(i => i.webkitGetAsEntry && i.webkitGetAsEntry())
         .filter(Boolean);
-    if (!entries.length) return { files: Array.from(dt.files || []).map(f => ({ file: f, path: f.name })), root: null };
+    if (!entries.length)
+        return {
+            files: Array.from(dt.files || []).map(f => ({ file: f, path: f.name })),
+            root: null
+        };
     const out = [];
     async function walk(entry, prefix) {
         if (entry.isFile) {
@@ -41,15 +50,25 @@ async function entriesFromDrop(dt) {
         }
     }
     await Promise.all(entries.map(e => walk(e, '')));
-    return { files: out, root: entries.length === 1 && entries[0].isDirectory ? entries[0].name : null };
+    return {
+        files: out,
+        root: entries.length === 1 && entries[0].isDirectory ? entries[0].name : null
+    };
 }
 
+/** Runs at most `limit` async tasks at a time so probing hundreds of videos doesn't overwhelm the browser. */
 async function pool(items, limit, fn) {
     let next = 0;
-    const worker = async () => { while (next < items.length) { const i = next++; await fn(items[i], i); } };
+    const worker = async () => {
+        while (next < items.length) {
+            const i = next++;
+            await fn(items[i], i);
+        }
+    };
     await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
 }
 
+/** Measures a local video's duration and pixel resolution using an offscreen <video> element. */
 function probe(file, timeoutMs = 12000) {
     return new Promise(resolve => {
         const v = document.createElement('video');
@@ -62,17 +81,24 @@ function probe(file, timeoutMs = 12000) {
             done = true;
             clearTimeout(timer);
             v.removeAttribute('src');
-            try { v.load(); } catch {}
+            try {
+                v.load();
+            } catch {}
             URL.revokeObjectURL(url);
             resolve(res);
         };
-        const ok = () => (isFinite(v.duration) && v.duration > 0)
-            ? { duration: v.duration, width: v.videoWidth, height: v.videoHeight }
-            : { error: 'no-duration' };
+        const ok = () =>
+            isFinite(v.duration) && v.duration > 0
+                ? { duration: v.duration, width: v.videoWidth, height: v.videoHeight }
+                : { error: 'no-duration' };
         const timer = setTimeout(() => finish({ error: 'timeout' }), timeoutMs);
         v.onloadedmetadata = () => {
+            // Some recorded WebM files omit total duration in the header (reporting Infinity);
+            // seeking far ahead forces the browser to inspect the end and compute real duration.
             if (v.duration === Infinity) {
-                v.ondurationchange = v.ontimeupdate = () => { if (isFinite(v.duration) && v.duration > 0) finish(ok()); };
+                v.ondurationchange = v.ontimeupdate = () => {
+                    if (isFinite(v.duration) && v.duration > 0) finish(ok());
+                };
                 v.currentTime = 1e101;
                 return;
             }
@@ -86,7 +112,7 @@ function probe(file, timeoutMs = 12000) {
 function setLoad(title, done, total, file, eta) {
     if (title != null) $('#load-title').textContent = title;
     $('#load-count').textContent = total ? `${done} / ${total} videos` : '';
-    $('#load-bar').style.width = (total ? done / total * 100 : 0) + '%';
+    $('#load-bar').style.width = (total ? (done / total) * 100 : 0) + '%';
     if (file != null) $('#load-file').textContent = file;
     $('#load-eta').textContent = eta || '';
 }
@@ -95,17 +121,36 @@ function buildSections(root, videos) {
     const m = new Map();
     for (const v of videos) {
         let s = m.get(v.section);
-        if (!s) { s = { key: v.section, name: v.section ? v.section.split('/').join(' / ') : root, ids: [], total: 0 }; m.set(v.section, s); }
+        if (!s) {
+            s = {
+                key: v.section,
+                name: v.section ? v.section.split('/').join(' / ') : root,
+                ids: [],
+                total: 0
+            };
+            m.set(v.section, s);
+        }
         s.ids.push(v.id);
         s.total += v.duration;
     }
     return [...m.values()];
 }
 
-async function analyze(list, rootHint, dirHandle = null, forceRescan = false, preservePaths = false) {
+/** Main folder-scanning pipeline: filters video files, reads yt-dlp info, probes lengths, and saves to DB. */
+async function analyze(
+    list,
+    rootHint,
+    dirHandle = null,
+    forceRescan = false,
+    preservePaths = false
+) {
     if (S.view === 'loading') return;
-    if (!list.length) { toast('That folder is empty.', 'warn'); return; }
+    if (!list.length) {
+        toast('That folder is empty.', 'warn');
+        return;
+    }
 
+    // Strip top-level wrapper folder name when all dropped paths share one common root
     let paths = list.map(x => x.path.replace(/\\/g, '/'));
     const firsts = new Set(paths.map(p => p.split('/')[0]));
     let root = rootHint;
@@ -115,14 +160,22 @@ async function analyze(list, rootHint, dirHandle = null, forceRescan = false, pr
     }
     root = root || 'Dropped files';
 
-    const vids = [], infos = [];
+    const vids = [],
+        infos = [];
     list.forEach((x, i) => {
         const n = x.file.name.toLowerCase();
-        if (n.endsWith('.info.json')) { infos.push({ file: x.file, path: paths[i] }); return; }
+        if (n.endsWith('.info.json')) {
+            infos.push({ file: x.file, path: paths[i] });
+            return;
+        }
         const ext = n.includes('.') ? n.split('.').pop() : '';
-        if (VIDEO_EXT.includes(ext) || (x.file.type || '').startsWith('video/')) vids.push({ file: x.file, path: paths[i], ext });
+        if (VIDEO_EXT.includes(ext) || (x.file.type || '').startsWith('video/'))
+            vids.push({ file: x.file, path: paths[i], ext });
     });
-    if (!vids.length) { toast(`No video files found in “${root}”.`, 'warn', 3500); return; }
+    if (!vids.length) {
+        toast(`No video files found in “${root}”.`, 'warn', 3500);
+        return;
+    }
 
     closePlayer();
     const token = ++S.job;
@@ -133,12 +186,15 @@ async function analyze(list, rootHint, dirHandle = null, forceRescan = false, pr
 
     let cachedData = null;
     if (S.allPlaylists.some(p => p.id === root || p.root === root)) {
-        try { cachedData = await DB.driver.getPlaylist(root); } catch {}
+        try {
+            cachedData = await DB.driver.getPlaylist(root);
+        } catch {}
     }
     const cachedByPath = new Map((cachedData?.videos || []).map(v => [v.path, v]));
 
     // Parse yt-dlp metadata if present
-    const infoByBase = new Map(), infoById = new Map();
+    const infoByBase = new Map(),
+        infoById = new Map();
     if (infos.length) {
         setLoad('Reading yt-dlp metadata…', 0, 0, `${infos.length} .info.json files`);
         await pool(infos, 4, async it => {
@@ -146,7 +202,14 @@ async function analyze(list, rootHint, dirHandle = null, forceRescan = false, pr
             try {
                 const j = JSON.parse(await it.file.text());
                 if (j._type === 'playlist') return;
-                const d = { title: j.title || j.fulltitle, uploader: j.uploader || j.channel, date: j.upload_date, duration: +j.duration || 0, plIndex: +j.playlist_index || 0, id: j.id };
+                const d = {
+                    title: j.title || j.fulltitle,
+                    uploader: j.uploader || j.channel,
+                    date: j.upload_date,
+                    duration: +j.duration || 0,
+                    plIndex: +j.playlist_index || 0,
+                    id: j.id
+                };
                 infoByBase.set(it.path.slice(0, -'.info.json'.length).toLowerCase(), d);
                 if (d.id) infoById.set(String(d.id), d);
             } catch {}
@@ -160,8 +223,10 @@ async function analyze(list, rootHint, dirHandle = null, forceRescan = false, pr
     };
 
     // Probe durations concurrently (using DB cache hit when size & path match)
-    const out = [], skipped = [];
-    let done = 0, cacheHits = 0;
+    const out = [],
+        skipped = [];
+    let done = 0,
+        cacheHits = 0;
     setLoad('Analyzing videos…', 0, vids.length, '');
     await pool(vids, 6, async it => {
         if (S.abort || S.job !== token) return;
@@ -169,35 +234,73 @@ async function analyze(list, rootHint, dirHandle = null, forceRescan = false, pr
         const cached = !forceRescan ? cachedByPath.get(it.path) : null;
         const info = matchInfo(it);
         let r;
-        if (cached && cached.size === it.file.size && cached.duration > 0 && cached.source === 'video') {
+        if (
+            cached &&
+            cached.size === it.file.size &&
+            cached.duration > 0 &&
+            cached.source === 'video'
+        ) {
             r = { duration: cached.duration, width: cached.width || 0, height: cached.height || 0 };
             cacheHits++;
         } else {
             r = await probe(it.file);
         }
-        let duration = r.duration || 0, source = 'video';
-        if (!duration && info && info.duration) { duration = info.duration; source = 'info'; }
+        let duration = r.duration || 0,
+            source = 'video';
+        if (!duration && info && info.duration) {
+            duration = info.duration;
+            source = 'info';
+        }
         if (duration > 0) {
             const name = it.file.name;
             const cut = it.path.lastIndexOf('/');
             out.push({
-                path: it.path, name, ext: it.ext || '', file: it.file, size: it.file.size,
+                path: it.path,
+                name,
+                ext: it.ext || '',
+                file: it.file,
+                size: it.file.size,
                 section: cut > 0 ? it.path.slice(0, cut) : '',
-                title: (info && info.title) || name.replace(/\.[^.]+$/, '').replace(/\s*\[[A-Za-z0-9_-]{11}\]$/, '').trim() || name,
-                duration, width: r.width || 0, height: r.height || 0, source,
-                uploader: info?.uploader || '', date: info?.date || '', plIndex: info?.plIndex || 0, hasInfo: !!info
+                title:
+                    (info && info.title) ||
+                    name
+                        .replace(/\.[^.]+$/, '')
+                        .replace(/\s*\[[A-Za-z0-9_-]{11}\]$/, '')
+                        .trim() ||
+                    name,
+                duration,
+                width: r.width || 0,
+                height: r.height || 0,
+                source,
+                uploader: info?.uploader || '',
+                date: info?.date || '',
+                plIndex: info?.plIndex || 0,
+                hasInfo: !!info
             });
         } else {
-            skipped.push({ name: it.path, reason: r.error === 'timeout' ? 'timed out reading metadata' : 'format/codec not supported by this browser' });
+            skipped.push({
+                name: it.path,
+                reason:
+                    r.error === 'timeout'
+                        ? 'timed out reading metadata'
+                        : 'format/codec not supported by this browser'
+            });
         }
         done++;
         const el = (performance.now() - t0) / 1000;
-        const eta = done < vids.length ? `About ${human(el / done * (vids.length - done))} left` : 'Finishing up…';
+        const eta =
+            done < vids.length
+                ? `About ${human((el / done) * (vids.length - done))} left`
+                : 'Finishing up…';
         setLoad(null, done, vids.length, null, eta);
     });
 
     if (S.job !== token) return;
-    if (S.abort) { showView(prevView); toast('Analysis cancelled'); return; }
+    if (S.abort) {
+        showView(prevView);
+        toast('Analysis cancelled');
+        return;
+    }
     if (!out.length) {
         showView(prevView);
         toast(`None of the ${vids.length} videos could be read by this browser.`, 'warn', 4500);
@@ -207,6 +310,7 @@ async function analyze(list, rootHint, dirHandle = null, forceRescan = false, pr
     await commit(root, out, skipped, ((performance.now() - t0) / 1000).toFixed(1), cacheHits);
 }
 
+/** Hydrates in-memory state `S` from scanned videos merged with saved progress/notes/bookmarks from DB. */
 function applyLoadedPlaylist(root, videos, skipped, dbRes) {
     const dbVidMap = new Map((dbRes?.videos || []).map(v => [v.path, v]));
     const pl = dbRes?.playlist;
@@ -234,7 +338,9 @@ function applyLoadedPlaylist(root, videos, skipped, dbRes) {
     S.maxDur = S.videos.reduce((m, v) => Math.max(m, +v.duration || 0), 0);
     S.watched = new Set(S.videos.filter(v => v.watched).map(v => v.path));
     S.pos = {};
-    S.videos.forEach(v => { if (v.pos > 5) S.pos[v.path] = Math.round(v.pos); });
+    S.videos.forEach(v => {
+        if (v.pos > 5) S.pos[v.path] = Math.round(v.pos);
+    });
     S.bookmarks = dbRes?.bookmarks || [];
     S.playlistNotes = pl?.notes || '';
     if (pl?.speed > 0) S.speed = clamp(+pl.speed, MIN_SPEED, MAX_SPEED);
@@ -259,27 +365,57 @@ function applyLoadedPlaylist(root, videos, skipped, dbRes) {
     wasComplete = S.videos.length > 0 && S.videos.every(isW);
 }
 
+/** Sorts videos, detects duplicate size/duration pairs, writes the playlist to DB, and opens Dashboard. */
 async function commit(root, out, skipped, secs, cacheHits = 0) {
-    out.sort((a, b) => collator.compare(a.section, b.section)
-        || ((a.plIndex && b.plIndex) ? a.plIndex - b.plIndex : 0)
-        || collator.compare(a.name, b.name));
+    out.sort(
+        (a, b) =>
+            collator.compare(a.section, b.section) ||
+            (a.plIndex && b.plIndex ? a.plIndex - b.plIndex : 0) ||
+            collator.compare(a.name, b.name)
+    );
     const seen = new Map();
     out.forEach((v, i) => {
         v.id = i;
         v.order = i + 1;
         const k = v.size + '|' + Math.round(v.duration);
-        if (seen.has(k)) v.dupOf = seen.get(k); else seen.set(k, v.order);
+        if (seen.has(k)) v.dupOf = seen.get(k);
+        else seen.set(k, v.order);
     });
 
-    const secList = buildSections(root, out).map(s => ({ key: s.key, name: s.name, count: s.ids.length, total: s.total }));
+    const secList = buildSections(root, out).map(s => ({
+        key: s.key,
+        name: s.name,
+        count: s.ids.length,
+        total: s.total
+    }));
     const dbVideos = out.map(v => ({
-        path: v.path, order: v.order, section: v.section, name: v.name, title: v.title, ext: v.ext,
-        duration: v.duration, width: v.width, height: v.height, size: v.size,
-        uploader: v.uploader, date: v.date, plIndex: v.plIndex, hasInfo: v.hasInfo, dupOf: v.dupOf ?? null, source: v.source
+        path: v.path,
+        order: v.order,
+        section: v.section,
+        name: v.name,
+        title: v.title,
+        ext: v.ext,
+        duration: v.duration,
+        width: v.width,
+        height: v.height,
+        size: v.size,
+        uploader: v.uploader,
+        date: v.date,
+        plIndex: v.plIndex,
+        hasInfo: v.hasInfo,
+        dupOf: v.dupOf ?? null,
+        source: v.source
     }));
     const dbRes = await DB.driver.upsertPlaylist({
-        id: root, root, sections: secList, videos: dbVideos,
-        speed: S.speed, planMins: S.plan.mins, planDays: S.plan.days, planStart: S.plan.start, planTarget: S.plan.target
+        id: root,
+        root,
+        sections: secList,
+        videos: dbVideos,
+        speed: S.speed,
+        planMins: S.plan.mins,
+        planDays: S.plan.days,
+        planStart: S.plan.start,
+        planTarget: S.plan.target
     });
 
     applyLoadedPlaylist(root, out, skipped, dbRes);
@@ -295,15 +431,24 @@ async function commit(root, out, skipped, secs, cacheHits = 0) {
         const match = S.videos.find(v => v.path === pending.path) || S.videos[0];
         if (match && match.file) openPlayer(match.id, pending.seekSec);
     } else {
-        toast(cacheHits ? `Loaded ${out.length} videos (${cacheHits} from DB cache) in ${secs}s` : `Analyzed ${out.length} videos in ${secs}s`, 'good');
+        toast(
+            cacheHits
+                ? `Loaded ${out.length} videos (${cacheHits} from DB cache) in ${secs}s`
+                : `Analyzed ${out.length} videos in ${secs}s`,
+            'good'
+        );
     }
 }
 
+/** Opens a previously saved playlist straight from the database without needing its video files yet. */
 async function openCachedPlaylist(playlistId) {
     S.job++;
     S.abort = true;
     const dbRes = await DB.driver.getPlaylist(playlistId);
-    if (!dbRes || !dbRes.videos?.length) { toast('No cached videos found for this playlist', 'warn'); return; }
+    if (!dbRes || !dbRes.videos?.length) {
+        toast('No cached videos found for this playlist', 'warn');
+        return;
+    }
     await DB.driver.patchPlaylist(playlistId, { lastOpenedAt: Date.now() }).catch(() => {});
     const cachedVideos = dbRes.videos.map(v => ({ ...v, file: null }));
     applyLoadedPlaylist(dbRes.playlist.root || playlistId, cachedVideos, [], dbRes);
@@ -314,6 +459,7 @@ async function openCachedPlaylist(playlistId) {
     toast(`Opened “${S.root}” from Lite DB`, 'good');
 }
 
+/** Re-links a cached DB playlist back to its local folder so videos can play again (remembering seek spot). */
 async function reconnectFolder(pendingPlay = null, targetRoot = null) {
     if (pendingPlay) S.pendingPlay = pendingPlay;
     const lookupRoot = targetRoot || S.root;

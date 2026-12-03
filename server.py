@@ -40,9 +40,13 @@ def now_ms() -> int:
 
 
 class TrackerDB:
-    """Thread-safe SQLite repository for playlists, progress, speeds, notes, bookmarks, and sessions."""
+    """
+    Thread-safe SQLite repository storing all user data in a single `.db` file:
+    app_settings, playlists, videos, bookmarks, and watch_sessions.
+    """
 
     def __init__(self, db_path: Path) -> None:
+        """Opens the SQLite file, enables thread-safe access via an RLock, and creates missing tables."""
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
@@ -53,8 +57,10 @@ class TrackerDB:
     def _init_schema(self) -> None:
         with self._lock:
             cur = self._conn.cursor()
+            # WAL mode lets reads and writes overlap smoothly without "database is locked" errors
             cur.execute("PRAGMA journal_mode=WAL")
             cur.execute("PRAGMA synchronous=NORMAL")
+            # Enforce ON DELETE CASCADE so deleting a playlist removes its child rows cleanly
             cur.execute("PRAGMA foreign_keys=ON")
             cur.executescript(
                 """
@@ -386,7 +392,10 @@ class TrackerDB:
         total_size = int(sum(int(v.get("size") or 0) for v in videos))
 
         with self._lock:
-            existing = self._conn.execute("SELECT id, created_at FROM playlists WHERE id = ?", (pid,)).fetchone()
+            existing = self._conn.execute(
+                "SELECT id, created_at FROM playlists WHERE id = ?",
+                (pid,),
+            ).fetchone()
             created_at = existing["created_at"] if existing else ts
             self._conn.execute(
                 """
@@ -434,16 +443,48 @@ class TrackerDB:
                 path = str(v["path"])
                 new_paths.append(path)
                 prev = prev_map.get(path)
-                watched = int(bool(v["watched"])) if "watched" in v else (prev["watched"] if prev else 0)
-                watched_at = v.get("watchedAt") if "watchedAt" in v else (prev["watched_at"] if prev else None)
+                watched = (
+                    int(bool(v["watched"]))
+                    if "watched" in v
+                    else (prev["watched"] if prev else 0)
+                )
+                watched_at = (
+                    v.get("watchedAt")
+                    if "watchedAt" in v
+                    else (prev["watched_at"] if prev else None)
+                )
                 pos = float(v["pos"]) if "pos" in v else (float(prev["pos"]) if prev else 0.0)
-                max_pos = max(float(v.get("maxPos") or 0), float(prev["max_pos"]) if prev else 0.0, pos)
-                play_count = int(v["playCount"]) if "playCount" in v else (int(prev["play_count"]) if prev else 0)
-                watch_seconds = float(v["watchSeconds"]) if "watchSeconds" in v else (float(prev["watch_seconds"]) if prev else 0.0)
-                custom_speed = v["customSpeed"] if "customSpeed" in v else (prev["custom_speed"] if prev else None)
-                starred = int(bool(v["starred"])) if "starred" in v else (prev["starred"] if prev else 0)
+                max_pos = max(
+                    float(v.get("maxPos") or 0),
+                    float(prev["max_pos"]) if prev else 0.0,
+                    pos,
+                )
+                play_count = (
+                    int(v["playCount"])
+                    if "playCount" in v
+                    else (int(prev["play_count"]) if prev else 0)
+                )
+                watch_seconds = (
+                    float(v["watchSeconds"])
+                    if "watchSeconds" in v
+                    else (float(prev["watch_seconds"]) if prev else 0.0)
+                )
+                custom_speed = (
+                    v["customSpeed"]
+                    if "customSpeed" in v
+                    else (prev["custom_speed"] if prev else None)
+                )
+                starred = (
+                    int(bool(v["starred"]))
+                    if "starred" in v
+                    else (prev["starred"] if prev else 0)
+                )
                 notes = str(v["notes"]) if "notes" in v else (prev["notes"] if prev else "")
-                last_played_at = v.get("lastPlayedAt") if "lastPlayedAt" in v else (prev["last_played_at"] if prev else None)
+                last_played_at = (
+                    v.get("lastPlayedAt")
+                    if "lastPlayedAt" in v
+                    else (prev["last_played_at"] if prev else None)
+                )
 
                 self._conn.execute(
                     """
@@ -453,7 +494,10 @@ class TrackerDB:
                         has_info, dup_of, source,
                         watched, watched_at, pos, max_pos, play_count, watch_seconds,
                         custom_speed, starred, notes, last_played_at, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ) VALUES (
+                        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+                    )
                     ON CONFLICT(playlist_id, path) DO UPDATE SET
                         order_idx = excluded.order_idx,
                         section = excluded.section,
@@ -593,7 +637,11 @@ class TrackerDB:
                     sets.append("watched = ?")
                     vals.append(w)
                     sets.append("watched_at = ?")
-                    vals.append(item.get("watchedAt") if item.get("watchedAt") is not None else (ts if w else None))
+                    vals.append(
+                        item.get("watchedAt")
+                        if item.get("watchedAt") is not None
+                        else (ts if w else None)
+                    )
                 max_pos_val: float | None = None
                 if "pos" in item:
                     pos = float(item["pos"] or 0)
@@ -679,12 +727,17 @@ class TrackerDB:
                     real_seconds, content_seconds, avg_speed, completed, date_iso
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (pid, vpath, vtitle, started_at, ended_at, real_sec, content_sec, avg_speed, completed, date_iso),
+                (
+                    pid, vpath, vtitle, started_at, ended_at,
+                    real_sec, content_sec, avg_speed, completed, date_iso,
+                ),
             )
             self._conn.execute(
                 """
                 UPDATE videos
-                SET watch_seconds = watch_seconds + ?, last_played_at = MAX(COALESCE(last_played_at, 0), ?), updated_at = ?
+                SET watch_seconds = watch_seconds + ?,
+                    last_played_at = MAX(COALESCE(last_played_at, 0), ?),
+                    updated_at = ?
                 WHERE playlist_id = ? AND path = ?
                 """,
                 (content_sec, ended_at, now_ms(), pid, vpath),
@@ -735,7 +788,9 @@ class TrackerDB:
                 "settings": self._conn.execute("SELECT COUNT(*) FROM app_settings").fetchone()[0],
                 "playlists": self._conn.execute("SELECT COUNT(*) FROM playlists").fetchone()[0],
                 "videos": self._conn.execute("SELECT COUNT(*) FROM videos").fetchone()[0],
-                "watchedVideos": self._conn.execute("SELECT COUNT(*) FROM videos WHERE watched = 1").fetchone()[0],
+                "watchedVideos": self._conn.execute(
+                    "SELECT COUNT(*) FROM videos WHERE watched = 1"
+                ).fetchone()[0],
                 "bookmarks": self._conn.execute("SELECT COUNT(*) FROM bookmarks").fetchone()[0],
                 "sessions": self._conn.execute("SELECT COUNT(*) FROM watch_sessions").fetchone()[0],
             }
@@ -804,9 +859,20 @@ class TrackerDB:
                 }
                 for r in self._conn.execute("SELECT * FROM playlists ORDER BY last_opened_at DESC").fetchall()
             ]
-            videos = [self._video_row(r) for r in self._conn.execute("SELECT * FROM videos ORDER BY playlist_id, order_idx").fetchall()]
-            bookmarks = [self._bookmark_row(r) for r in self._conn.execute("SELECT * FROM bookmarks ORDER BY id").fetchall()]
-            sessions = [self._session_row(r) for r in self._conn.execute("SELECT * FROM watch_sessions ORDER BY id").fetchall()]
+            videos = [
+                self._video_row(r)
+                for r in self._conn.execute(
+                    "SELECT * FROM videos ORDER BY playlist_id, order_idx"
+                ).fetchall()
+            ]
+            bookmarks = [
+                self._bookmark_row(r)
+                for r in self._conn.execute("SELECT * FROM bookmarks ORDER BY id").fetchall()
+            ]
+            sessions = [
+                self._session_row(r)
+                for r in self._conn.execute("SELECT * FROM watch_sessions ORDER BY id").fetchall()
+            ]
         return {
             "app": APP_ID,
             "kind": "full-db",
@@ -836,7 +902,9 @@ class TrackerDB:
                         self._conn.execute(
                             """
                             INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, ?)
-                            ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+                            ON CONFLICT(key) DO UPDATE SET
+                                value = excluded.value,
+                                updated_at = excluded.updated_at
                             """,
                             (str(k), json.dumps(v), ts),
                         )
@@ -856,13 +924,19 @@ class TrackerDB:
                             video_count = MAX(playlists.video_count, excluded.video_count),
                             total_duration = MAX(playlists.total_duration, excluded.total_duration),
                             total_size = MAX(playlists.total_size, excluded.total_size),
-                            sections_json = CASE WHEN excluded.sections_json != '[]' THEN excluded.sections_json ELSE playlists.sections_json END,
+                            sections_json = CASE
+                                WHEN excluded.sections_json != '[]' THEN excluded.sections_json
+                                ELSE playlists.sections_json
+                            END,
                             speed = COALESCE(excluded.speed, playlists.speed),
                             plan_mins = COALESCE(excluded.plan_mins, playlists.plan_mins),
                             plan_days_json = COALESCE(excluded.plan_days_json, playlists.plan_days_json),
                             plan_start = COALESCE(excluded.plan_start, playlists.plan_start),
                             plan_target = COALESCE(excluded.plan_target, playlists.plan_target),
-                            notes = CASE WHEN excluded.notes != '' THEN excluded.notes ELSE playlists.notes END,
+                            notes = CASE
+                                WHEN excluded.notes != '' THEN excluded.notes
+                                ELSE playlists.notes
+                            END,
                             updated_at = excluded.updated_at,
                             last_opened_at = MAX(playlists.last_opened_at, excluded.last_opened_at)
                         """,
@@ -901,7 +975,10 @@ class TrackerDB:
                             has_info, dup_of, source,
                             watched, watched_at, pos, max_pos, play_count, watch_seconds,
                             custom_speed, starred, notes, last_played_at, updated_at
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        ) VALUES (
+                            ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                            ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+                        )
                         ON CONFLICT(playlist_id, path) DO UPDATE SET
                             watched = MAX(videos.watched, excluded.watched),
                             watched_at = COALESCE(videos.watched_at, excluded.watched_at),
@@ -912,7 +989,10 @@ class TrackerDB:
                             custom_speed = COALESCE(excluded.custom_speed, videos.custom_speed),
                             starred = MAX(videos.starred, excluded.starred),
                             notes = CASE WHEN excluded.notes != '' THEN excluded.notes ELSE videos.notes END,
-                            last_played_at = NULLIF(MAX(COALESCE(videos.last_played_at, 0), COALESCE(excluded.last_played_at, 0)), 0),
+                            last_played_at = NULLIF(
+                                MAX(COALESCE(videos.last_played_at, 0), COALESCE(excluded.last_played_at, 0)),
+                                0
+                            ),
                             updated_at = excluded.updated_at
                         """,
                         (
@@ -956,12 +1036,18 @@ class TrackerDB:
                     tsec = float(b.get("timeSec") or 0)
                     lbl = str(b.get("label") or "")
                     dup = self._conn.execute(
-                        "SELECT id FROM bookmarks WHERE playlist_id = ? AND video_path = ? AND ABS(time_sec - ?) < 0.5 AND label = ?",
+                        """
+                        SELECT id FROM bookmarks
+                        WHERE playlist_id = ? AND video_path = ? AND ABS(time_sec - ?) < 0.5 AND label = ?
+                        """,
                         (pid, vpath, tsec, lbl),
                     ).fetchone()
                     if not dup:
                         self._conn.execute(
-                            "INSERT INTO bookmarks (playlist_id, video_path, time_sec, label, created_at) VALUES (?, ?, ?, ?, ?)",
+                            """
+                            INSERT INTO bookmarks (playlist_id, video_path, time_sec, label, created_at)
+                            VALUES (?, ?, ?, ?, ?)
+                            """,
                             (pid, vpath, tsec, lbl, int(b.get("createdAt") or ts)),
                         )
                         imported["bookmarks"] += 1
@@ -973,9 +1059,15 @@ class TrackerDB:
                         continue
                     started = int(s.get("startedAt") or 0)
                     ended = int(s.get("endedAt") or 0)
-                    date_iso = str(s.get("dateIso") or (time.strftime("%Y-%m-%d", time.localtime(ended / 1000)) if ended else ""))
+                    date_iso = str(
+                        s.get("dateIso")
+                        or (time.strftime("%Y-%m-%d", time.localtime(ended / 1000)) if ended else "")
+                    )
                     dup = self._conn.execute(
-                        "SELECT id FROM watch_sessions WHERE playlist_id = ? AND video_path = ? AND started_at = ? AND ended_at = ?",
+                        """
+                        SELECT id FROM watch_sessions
+                        WHERE playlist_id = ? AND video_path = ? AND started_at = ? AND ended_at = ?
+                        """,
                         (pid, vpath, started, ended),
                     ).fetchone()
                     if not dup:
@@ -1032,7 +1124,13 @@ class TrackerDB:
     def clear_all(self) -> None:
         with self._lock:
             self._conn.executescript(
-                "DELETE FROM bookmarks; DELETE FROM watch_sessions; DELETE FROM videos; DELETE FROM playlists; DELETE FROM app_settings;"
+                """
+                DELETE FROM bookmarks;
+                DELETE FROM watch_sessions;
+                DELETE FROM videos;
+                DELETE FROM playlists;
+                DELETE FROM app_settings;
+                """
             )
             self._conn.commit()
 
@@ -1059,6 +1157,10 @@ def make_handler(db: TrackerDB, index_path: Path):
             pass
 
         def _check_local_request(self, mutating: bool = False) -> bool:
+            """
+            Blocks untrusted external websites from talking to this local server:
+            checks the Host header on all requests and Origin/Referer + custom header on writes.
+            """
             host = _host_only(self.headers.get("Host") or "")
             if host and host not in LOCAL_HOSTS:
                 self._send_json(HTTPStatus.FORBIDDEN, {"error": "Forbidden host"})
@@ -1071,11 +1173,15 @@ def make_handler(db: TrackerDB, index_path: Path):
                         if (parsed.hostname or "").lower() not in {"127.0.0.1", "localhost", "::1"}:
                             self._send_json(HTTPStatus.FORBIDDEN, {"error": f"Cross-origin {hdr} blocked"})
                             return False
-                length = int(self.headers.get("Content-Length") or "0") if (self.headers.get("Content-Length") or "0").isdigit() else 0
+                raw_cl = (self.headers.get("Content-Length") or "0").strip()
+                length = int(raw_cl) if raw_cl.isdigit() else 0
                 ctype = (self.headers.get("Content-Type") or "").lower()
                 xrw = self.headers.get("X-Requested-With") or ""
                 if length > 0 and "application/json" not in ctype and xrw != "PlaylistAnalyzer":
-                    self._send_json(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, {"error": "JSON Content-Type required"})
+                    self._send_json(
+                        HTTPStatus.UNSUPPORTED_MEDIA_TYPE,
+                        {"error": "JSON Content-Type required"},
+                    )
                     return False
             return True
 
@@ -1138,7 +1244,12 @@ def make_handler(db: TrackerDB, index_path: Path):
                         self._send_json(HTTPStatus.NOT_FOUND, {"error": "index.html not found"})
                         return
                     self._send_bytes(HTTPStatus.OK, "text/html; charset=utf-8", index_path.read_bytes())
-                elif (asset_match := STATIC_ASSET_RE.match(path)) and asset_match.group(1) == asset_match.group(3):
+                elif (
+                    (asset_match := STATIC_ASSET_RE.match(path))
+                    and asset_match.group(1) == asset_match.group(3)
+                ):
+                    # Serve ONLY allowlisted .css and .js assets from css/ or js/ next to index.html;
+                    # resolves paths first so trick URLs like /css/../server.py are rejected safely.
                     folder, stem, ext = asset_match.groups()
                     asset = (static_root / folder / f"{stem}.{ext}").resolve()
                     if not asset.is_relative_to(static_root) or not asset.is_file():
@@ -1320,6 +1431,7 @@ def make_handler(db: TrackerDB, index_path: Path):
 
 
 def check_existing_server(port: int, db_path: Path) -> bool:
+    """Checks if another Playlist Analyzer server for the same SQLite DB is already running on `port`."""
     if port <= 0:
         return False
     try:
@@ -1333,6 +1445,10 @@ def check_existing_server(port: int, db_path: Path) -> bool:
 
 
 def pick_port(preferred: int, db_path: Path) -> tuple[int, bool]:
+    """
+    Finds an unused localhost port starting at `preferred` (scanning up to +29 ports),
+    or tells `main()` to reuse an already-running server instance serving the same DB.
+    """
     if preferred <= 0:
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
             s.bind(("127.0.0.1", 0))
