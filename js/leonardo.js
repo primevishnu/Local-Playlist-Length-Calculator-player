@@ -52,6 +52,13 @@ const leonardo = (() => {
                 const image = new Image();
                 image.alt = '';
                 image.draggable = false;
+                image.onload = () => {
+                    const ratio = image.naturalWidth / image.naturalHeight;
+                    if (ratio > 1.12) {
+                        sheet.classList.add('landscape');
+                        sheet.style.setProperty('--ratio', ratio);
+                    }
+                };
                 image.src = src(index);
                 sheet.append(image);
                 deck.append(sheet);
@@ -92,7 +99,7 @@ const leonardo = (() => {
             $('use', button).setAttribute('href', playing ? '#i-pause' : '#i-play');
         }
         $('#gallery-index').parentElement.setAttribute('aria-live', playing ? 'off' : 'polite');
-        if (!playing || !active() || !(visible || gallery.open)) return;
+        if (!playing || !active() || gesture || !(visible || gallery.open)) return;
         const line = gallery.open ? $('.gallery-timer') : $('.art-timer');
         progress = line.animate([{transform: 'scaleX(0)'}, {transform: 'scaleX(1)'}], delay);
         timer = setTimeout(() => {
@@ -217,7 +224,7 @@ const leonardo = (() => {
 
     return {
         // Custom-property URLs resolve against the stylesheet consuming them.
-        poster: index => "url('" + esc(new URL(src(index), document.baseURI).href.replaceAll("'", '%27')) + "')",
+        poster: index => esc('url("' + new URL(src(index), document.baseURI).href + '")'),
         setView(view) {
             const host = view === 'dashboard' ? $('.featured-cover') : $('.library-cover');
             if (showcase.parentElement !== host) host.append(showcase);

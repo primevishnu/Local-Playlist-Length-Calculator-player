@@ -98,8 +98,8 @@
         box-shadow: 0 12px 24px #321a0d55, 0 3px 4px #260f0529;
         background: #9c713c;
         border-radius: 3px;
-        transform: translate3d(var(--x), var(--y, 0%), var(--z))
-            rotateY(var(--angle)) rotateZ(var(--roll, 0deg)) scale(var(--size, 1));
+        transform: translate3d(calc(var(--x) * var(--offset, 1)), var(--y, 0%), var(--z))
+            rotateY(var(--angle)) rotateZ(var(--roll, 0deg)) scale(calc(var(--size, 1) * var(--fit, 1)));
         transition: transform .95s cubic-bezier(.2,.73,.16,1), opacity .5s ease, box-shadow .45s;
     }
     & .art-sheet img {
@@ -151,6 +151,18 @@
         pointer-events: none;
     }
     & .art-sheet[data-slot="3"] { --x: 106%; --angle: -75deg; --y: -14%; }
+    /* Keep the path through space constant when a wide frame enters the deck.
+       Its horizontal translations are relative to its own width (42 / 58). */
+    & .art-stack .art-sheet.landscape {
+        --offset: .72414;
+        inset: 0;
+        margin: auto;
+        width: 58%;
+        height: auto;
+        aspect-ratio: var(--ratio);
+        max-height: 90%;
+    }
+    & .art-sheet.landscape:not([data-slot="0"]) { --fit: .82; }
     & .art-stack.dragging, & .art-stack.dragging .art-sheet { cursor: grabbing; }
     & .art-stack.dragging .art-deck { transition: none; }
     & .art-controls {
