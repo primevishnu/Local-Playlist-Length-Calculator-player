@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 420">
+  <defs>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M40 0H0v40" fill="none" stroke="#2b535b" stroke-width=".9"/>
+      <path d="M0 3V0h3" fill="none" stroke="#73a098" stroke-width="2"/>
+    </pattern>
+    <linearGradient id="scope" x2=".9" y2=".35">
+      <stop stop-color="#3566ae"/><stop offset=".56" stop-color="#4adad4"/><stop offset="1" stop-color="#c0ff52"/>
+    </linearGradient>
+    <path id="wave" d="M-50 315C114 316 178 187 278 204S378 331 490 235 590 16 675 64 743 359 999 163"/>
+    <g id="stack">
+      <use href="#wave"/><use href="#wave" transform="translate(-3 9) scale(1 .98)"/>
+      <use href="#wave" transform="translate(-6 18) scale(1 .96)"/><use href="#wave" transform="translate(-9 27) scale(1 .94)"/>
+      <use href="#wave" transform="translate(-12 36) scale(1 .92)"/><use href="#wave" transform="translate(-15 45) scale(1 .9)"/>
+      <use href="#wave" transform="translate(-18 54) scale(1 .88)"/><use href="#wave" transform="translate(-21 63) scale(1 .86)"/>
+    </g>
+  </defs>
+  <path fill="#0b191e" d="M0 0h900v420H0z"/>
+  <path fill="url(#grid)" d="M0 0h900v420H0z"/>
+  <g stroke="url(#scope)" stroke-width="1.6" fill="none">
+    <use href="#stack"/><use href="#stack" transform="translate(-24 72) scale(1 .84)"/>
+    <use href="#stack" transform="translate(-48 132) scale(1 .71)"/>
+    <use href="#stack" transform="translate(-72 183) scale(1 .6)"/>
+    <use href="#stack" transform="translate(-96 226) scale(1 .51)"/>
+    <use href="#stack" transform="translate(-120 262) scale(1 .43)"/>
+  </g>
+  <g fill="none" stroke="#a3e7d4">
+    <path d="M648 0v420M0 57h900" stroke-dasharray="2 6" opacity=".64"/>
+    <circle cx="648" cy="57" r="12"/><circle cx="648" cy="57" r="4" fill="#c0ff52"/>
+    <path d="M416 57h16m-8-8v16m368 272h16m-8-8v16M500 134h10m-5-5v10"/>
+  </g>
+</svg>

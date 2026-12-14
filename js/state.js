@@ -48,6 +48,7 @@ const S = {
     schedAll: false,
     lastFinish: '',
     autoplay: true,
+    subtitlesOn: false,
     playing: null,
     pendingPlay: null,
     trackerFilter: 'all',
@@ -66,6 +67,7 @@ const RENDER_ORDER = [
     'notice',
     'cards',
     'progress',
+    'rail',
     'table',
     'speedcells',
     'range',
@@ -80,6 +82,18 @@ const RENDER_ORDER = [
  * Queues specific UI sections (e.g. 'cards', 'table', 'planner') to redraw
  * once before the next screen frame so rapid clicks never cause stutter.
  */
+// While the theater player is open the dashboard is hidden: rebuilding it (cards with animated
+// number tweens, table, planner, charts, tracker) only steals main-thread time from playback.
+// Everything except the player itself is dropped while it's open, because closePlayer()
+// re-renders all dashboard parts in one go.
+function playerIsOpen() {
+    try {
+        return P.id != null; // P lives in player.js (loaded later); TDZ-safe via try
+    } catch {
+        return false;
+    }
+}
+
 function schedule(...parts) {
     parts.forEach(p => _rset.add(p));
     if (_rq) return;
@@ -87,6 +101,11 @@ function schedule(...parts) {
         _rq = null;
         const s = new Set(_rset);
         _rset.clear();
+        // Decided when the frame runs, so work queued just before the player opened is dropped too
+        if (playerIsOpen()) {
+            if (s.has('player') || s.has('all')) R.player?.();
+            return;
+        }
         if (s.has('table')) s.delete('speedcells');
         for (const p of RENDER_ORDER)
             if ((s.has(p) || s.has('all')) && typeof R[p] === 'function') R[p]();
@@ -101,6 +120,11 @@ const allChips = () => [...new Set([...DEFAULT_CHIPS, ...S.customPresets])].sort
 const bookmarksFor = path =>
     S.bookmarks.filter(b => b.videoPath === path).sort((a, b) => a.timeSec - b.timeSec);
 const firstUnwatched = (after = 0) => S.videos.find(v => v.order > after && !isW(v)) || null;
+const featuredVideo = () => {
+    if (S.playing != null && S.videos[S.playing]) return S.videos[S.playing];
+    const inProg = S.videos.find(v => !isW(v) && (S.pos[v.path] > 5 || v.pos > 5));
+    return inProg || firstUnwatched() || S.videos[0] || null;
+};
 
 // Debounced database writers so dragging sliders or typing notes doesn't spam DB writes
 const savePrefs = debounce(() => {
@@ -111,7 +135,8 @@ const savePrefs = debounce(() => {
             show: S.show,
             mins: S.plan.mins,
             days: S.plan.days,
-            autoplay: S.autoplay
+            autoplay: S.autoplay,
+            captionsOn: S.subtitlesOn
         })
         .catch(err => DB.notifyWriteError(err));
 }, 300);
@@ -132,7 +157,14 @@ const savePlaylistMeta = debounce(() => {
 
 let _dbRefreshSeq = 0;
 /** Pulls fresh library totals, sessions, and storage stats from the DB while ignoring stale out-of-order replies. */
+let _dbRefreshDeferred = false;
 async function refreshGlobalDBState() {
+    // Reads every store (IndexedDB) — never during playback; closePlayer() runs it once afterwards
+    if (playerIsOpen()) {
+        _dbRefreshDeferred = true;
+        return;
+    }
+    _dbRefreshDeferred = false;
     const seq = ++_dbRefreshSeq;
     try {
         const [playlists, sessions, stats] = await Promise.all([
@@ -218,7 +250,7 @@ function updateSpeedUI(bump = true) {
     const num = $('#speed-num'),
         wrap = num.closest('.speed-input-wrap');
     if (document.activeElement !== num) num.value = S.speed.toFixed(2);
-    if (bump && wrap) {
+    if (bump && wrap && !playerIsOpen()) {
         wrap.classList.remove('bump');
         void wrap.offsetWidth;
         wrap.classList.add('bump');
@@ -242,7 +274,7 @@ function setSpeed(v) {
     savePrefs();
     savePlaylistMeta();
     updateSpeedUI();
-    schedule('cards', 'progress', 'speedcells', 'range', 'planner', 'stats', 'tabs', 'player');
+    schedule('cards', 'progress', 'rail', 'speedcells', 'range', 'planner', 'stats', 'tabs', 'player');
 }
 
 function addCustomPreset(sp) {
@@ -285,9 +317,15 @@ function setWatched(ids, val) {
             .patchVideos(S.root, updates)
             .then(refreshGlobalDBState)
             .catch(err => DB.notifyWriteError(err));
+    // Avoid heavy background DOM rebuilds (table/planner/stats) while the theater player is actively open
+    if (typeof P !== 'undefined' && P.id != null) {
+        schedule('cards', 'progress', 'player');
+        return;
+    }
     schedule(
         'cards',
         'progress',
+        'rail',
         'table',
         'range',
         'planner',
@@ -298,19 +336,49 @@ function setWatched(ids, val) {
     );
 }
 
+// Coalesces rapid per-video edits (speed-slider drags, notes typing, star toggles) into one write
+// per video every ~250ms. Keyed by playlist so a playlist switch can never misroute a write.
+const _videoPatchQueue = new Map();
+let _videoPatchTimer = null;
+function queueVideoPatch(root, path, patch) {
+    const key = JSON.stringify([root, path]);
+    _videoPatchQueue.set(key, { ...(_videoPatchQueue.get(key) || {}), ...patch });
+    clearTimeout(_videoPatchTimer);
+    _videoPatchTimer = setTimeout(flushVideoPatches, 250);
+}
+/** Writes all queued per-video edits now (called on close/hide/unload). */
+function flushVideoPatches() {
+    clearTimeout(_videoPatchTimer);
+    _videoPatchTimer = null;
+    if (!_videoPatchQueue.size) return Promise.resolve();
+    const byRoot = new Map();
+    for (const [key, patch] of _videoPatchQueue) {
+        const [root, path] = JSON.parse(key);
+        if (!byRoot.has(root)) byRoot.set(root, []);
+        byRoot.get(root).push({ path, ...patch });
+    }
+    _videoPatchQueue.clear();
+    return Promise.all(
+        [...byRoot].map(([root, updates]) =>
+            DB.driver
+                .patchVideos(root, updates)
+                .then(refreshGlobalDBState)
+                .catch(err => DB.notifyWriteError(err))
+        )
+    );
+}
+
 /** Saves per-video edits (pinned speed, starred flag, or personal notes) to the database. */
 function updateVideoProps(id, patch) {
     const v = S.videos[id];
     if (!v || !S.root) return;
     Object.assign(v, patch);
     S.vver++;
-    DB.driver
-        .patchVideos(S.root, [{ path: v.path, ...patch }])
-        .then(refreshGlobalDBState)
-        .catch(err => DB.notifyWriteError(err));
+    queueVideoPatch(S.root, v.path, patch);
     schedule(
         'cards',
         'progress',
+        'rail',
         'table',
         'speedcells',
         'range',

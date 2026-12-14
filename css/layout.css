@@ -1,7 +1,7 @@
 /* ==========================================================================
-   App Header, Landing View, Loading View & Dashboard Shell
-   Styles the sticky top navigation bar, drag-and-drop welcome screen,
-   progress bar while scanning videos, sticky speed bar, and summary cards.
+   App Header, Pearl White Landing View, Featured Billboard & Dashboard Shell
+   Styles the frosted pearl topbar, hero dropzone, pearl-studio playlist cards,
+   featured Continue Watching billboard, sticky speed studio & summary cards.
    ========================================================================== */
 
 /* Header */
@@ -10,9 +10,10 @@
     top: 0;
     z-index: 50;
     background: var(--header);
-    backdrop-filter: saturate(1.4) blur(14px);
-    -webkit-backdrop-filter: saturate(1.4) blur(14px);
+    backdrop-filter: saturate(1.6) blur(18px);
+    -webkit-backdrop-filter: saturate(1.6) blur(18px);
     border-bottom: 1px solid var(--border);
+    transition: background 0.25s, border-color 0.25s;
 }
 .topbar .wrap {
     display: flex;
@@ -25,8 +26,9 @@
     align-items: center;
     gap: 10px;
     font-weight: 800;
-    font-size: 1.1rem;
-    letter-spacing: -0.01em;
+    font-size: 1.12rem;
+    letter-spacing: -0.02em;
+    color: var(--text);
     white-space: nowrap;
 }
 .logo {
@@ -35,23 +37,28 @@
     border-radius: 10px;
     display: grid;
     place-items: center;
-    color: #fff;
-    background: linear-gradient(135deg, var(--accent), var(--accent-2));
-    box-shadow: 0 6px 16px -6px var(--accent);
+    color: var(--accent-ink);
+    background: var(--primary);
+    box-shadow: 0 6px 18px -4px rgba(var(--tint), 0.55);
 }
 .folder-chip {
     display: none;
     align-items: center;
-    gap: 6px;
-    padding: 5px 11px;
+    gap: 7px;
+    padding: 5px 12px;
     border-radius: 999px;
-    background: var(--surface-2);
-    border: 1px solid var(--border);
-    font-size: 0.83rem;
+    background: var(--surface);
+    border: 1px solid var(--border-hi);
+    font-size: 0.82rem;
+    font-weight: 600;
     color: var(--text-2);
-    max-width: 360px;
+    max-width: 380px;
     white-space: nowrap;
     overflow: hidden;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+}
+.folder-chip svg.i {
+    color: var(--accent);
 }
 .folder-chip span {
     overflow: hidden;
@@ -73,28 +80,31 @@ body.has-data .dash-only {
     display: inline-flex;
     align-items: center;
     gap: 7px;
-    padding: 6px 11px;
+    padding: 6px 12px;
     border-radius: 999px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-hi);
     background: var(--surface);
-    font-size: 0.8rem;
+    font-size: 0.78rem;
     font-weight: 700;
     color: var(--text-2);
     white-space: nowrap;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
     transition:
-        border-color 0.15s,
-        color 0.15s;
+        border-color 0.16s,
+        color 0.16s,
+        box-shadow 0.16s;
 }
 .db-pill:hover {
     border-color: var(--accent);
     color: var(--text);
+    box-shadow: 0 4px 12px -4px rgba(15, 23, 42, 0.12);
 }
 .db-dot {
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: var(--accent);
-    box-shadow: 0 0 0 3px var(--accent-soft);
+    background: var(--info);
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
     flex: none;
 }
 .db-pill.sqlite .db-dot {
@@ -108,34 +118,37 @@ body.has-data .dash-only {
 .menu {
     position: absolute;
     right: 0;
-    top: calc(100% + 6px);
-    min-width: 240px;
+    top: calc(100% + 8px);
+    min-width: 245px;
     padding: 6px;
     display: none;
     z-index: 60;
     background: var(--surface);
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-hi);
     border-radius: 12px;
     box-shadow: var(--shadow-lg);
 }
 .menu.show {
     display: block;
-    animation: pop 0.15s var(--ease);
+    animation: pop 0.16s var(--ease);
 }
 .menu button {
     display: flex;
     width: 100%;
     gap: 10px;
     align-items: center;
-    padding: 9px 10px;
+    padding: 9px 11px;
     border: 0;
     background: transparent;
     border-radius: 8px;
     text-align: left;
-    font-size: 0.88rem;
+    font-size: 0.87rem;
+    color: var(--text-2);
+    transition: background 0.14s, color 0.14s;
 }
 .menu button:hover {
     background: var(--surface-2);
+    color: var(--text);
 }
 .menu hr {
     border: 0;
@@ -145,7 +158,7 @@ body.has-data .dash-only {
 
 /* Landing */
 #landing {
-    padding: 48px 0 60px;
+    padding: 36px 0 64px;
 }
 .drop {
     position: relative;
@@ -153,10 +166,20 @@ body.has-data .dash-only {
     overflow: hidden;
     cursor: pointer;
     border-radius: 24px;
-    padding: 72px 32px;
+    padding: 64px 32px 58px;
     text-align: center;
-    background: var(--surface);
-    box-shadow: var(--shadow);
+    background:
+        radial-gradient(760px 320px at 50% 0%, rgba(255, 255, 255, 1), transparent 72%),
+        linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+    border: 1px solid rgba(15, 23, 42, 0.09);
+    box-shadow:
+        0 1px 2px rgba(15, 23, 42, 0.03),
+        0 20px 44px -18px rgba(15, 23, 42, 0.12);
+    transition: transform 0.25s var(--ease), border-color 0.25s, box-shadow 0.25s;
+}
+.drop:hover {
+    border-color: rgba(15, 23, 42, 0.2);
+    box-shadow: 0 26px 56px -18px rgba(15, 23, 42, 0.16);
 }
 @property --ang {
     syntax: '<angle>';
@@ -169,14 +192,14 @@ body.has-data .dash-only {
     inset: 0;
     z-index: -1;
     border-radius: inherit;
-    padding: 2px;
+    padding: 1.5px;
     background: conic-gradient(
         from var(--ang),
-        var(--accent),
-        var(--accent-2),
-        transparent 35%,
-        transparent 65%,
-        var(--accent)
+        rgba(15, 23, 42, 0.18),
+        rgba(var(--tint), 0.28),
+        transparent 32%,
+        transparent 68%,
+        rgba(15, 23, 42, 0.18)
     );
     -webkit-mask:
         linear-gradient(#000 0 0) content-box,
@@ -186,58 +209,86 @@ body.has-data .dash-only {
         linear-gradient(#000 0 0) content-box,
         linear-gradient(#000 0 0);
     mask-composite: exclude;
-    animation: spin 6s linear infinite;
+    animation: spin 9s linear infinite;
 }
 @keyframes spin {
     to {
         --ang: 360deg;
     }
 }
+.drop-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 14px;
+    margin-bottom: 18px;
+    border-radius: 999px;
+    background: #f8fafc;
+    border: 1px solid rgba(15, 23, 42, 0.1);
+    color: var(--text-2);
+    font-size: 0.7rem;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+.drop-badge::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+}
 .drop-icon {
-    width: 88px;
-    height: 88px;
-    margin: 0 auto 22px;
-    border-radius: 26px;
+    width: 82px;
+    height: 82px;
+    margin: 0 auto 20px;
+    border-radius: 22px;
     display: grid;
     place-items: center;
     background: var(--accent-soft);
+    border: 1px solid rgba(var(--tint), 0.22);
     color: var(--accent);
+    box-shadow: 0 12px 28px -10px rgba(var(--tint), 0.3);
     transition: transform 0.35s var(--ease);
 }
 .drop-icon svg.i {
-    width: 40px;
-    height: 40px;
-    stroke-width: 1.6;
+    width: 38px;
+    height: 38px;
+    stroke-width: 1.7;
 }
 .drop:hover .drop-icon {
-    transform: translateY(-6px) scale(1.05);
+    transform: translateY(-6px) scale(1.06);
 }
-.drop h2 {
-    font-size: 1.9rem;
-    margin: 0 0 8px;
-    letter-spacing: -0.02em;
+.drop h1 {
+    font-size: clamp(1.7rem, 3vw, 2.35rem);
+    font-weight: 800;
+    margin: 0 0 10px;
+    letter-spacing: -0.03em;
+    color: var(--text);
 }
 .drop p {
     color: var(--text-2);
     margin: 0 auto 26px;
-    max-width: 560px;
+    max-width: 600px;
+    font-size: 0.98rem;
 }
 .drop .btn.primary {
-    padding: 13px 26px;
+    padding: 13px 28px;
     font-size: 1rem;
     border-radius: 12px;
 }
 .drop .hint {
     margin-top: 16px;
-    font-size: 0.82rem;
+    font-size: 0.8rem;
     color: var(--muted);
 }
 
 .features {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-    gap: 14px;
-    margin-top: 22px;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 12px;
+    margin-top: 20px;
 }
 .feature {
     display: flex;
@@ -247,13 +298,16 @@ body.has-data .dash-only {
     border-radius: 14px;
     background: var(--surface);
     border: 1px solid var(--border);
+    box-shadow: var(--shadow);
     transition:
-        transform 0.2s var(--ease),
-        border-color 0.2s;
+        transform 0.22s var(--ease),
+        border-color 0.22s,
+        box-shadow 0.22s;
 }
 .feature:hover {
     transform: translateY(-3px);
-    border-color: var(--accent);
+    border-color: rgba(var(--tint), 0.38);
+    box-shadow: 0 16px 32px -12px rgba(15, 23, 42, 0.14);
 }
 .feature .fi {
     flex: none;
@@ -268,38 +322,42 @@ body.has-data .dash-only {
 .feature b {
     display: block;
     margin-bottom: 2px;
+    font-size: 0.95rem;
+    color: var(--text);
 }
 .feature span {
-    font-size: 0.85rem;
+    font-size: 0.84rem;
     color: var(--text-2);
 }
 
 .landing-stats {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
     gap: 12px;
     margin-top: 22px;
 }
 .lstat {
-    padding: 14px 16px;
+    padding: 15px 17px;
     border-radius: 14px;
     background: var(--surface);
     border: 1px solid var(--border);
+    box-shadow: var(--shadow);
 }
 .lstat span {
     display: block;
-    font-size: 0.72rem;
+    font-size: 0.7rem;
     font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.05em;
+    letter-spacing: 0.07em;
     color: var(--muted);
 }
 .lstat b {
     display: block;
-    font-size: 1.3rem;
+    font-size: 1.4rem;
     font-weight: 800;
     margin-top: 3px;
     font-variant-numeric: tabular-nums;
+    color: var(--text);
 }
 .lstat small {
     display: block;
@@ -308,56 +366,96 @@ body.has-data .dash-only {
     margin-top: 2px;
 }
 
+/* Pearl-White Dynamic Saved Playlists / Continue Watching Shelf */
 .recent {
     margin-top: 34px;
 }
 .recent h3 {
-    font-size: 0.8rem;
+    font-size: 0.84rem;
+    font-weight: 800;
     text-transform: uppercase;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.08em;
     color: var(--muted);
-    margin: 0 0 12px;
+    margin: 0 0 14px;
 }
 .recent-list {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-    gap: 12px;
+    grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+    gap: 16px;
 }
 .recent-card {
-    padding: 14px 16px;
-    border-radius: 14px;
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    border-radius: 16px;
     background: var(--surface);
     border: 1px solid var(--border);
     cursor: pointer;
+    box-shadow: var(--shadow);
     transition:
-        transform 0.2s var(--ease),
-        border-color 0.2s;
+        transform 0.24s var(--ease),
+        border-color 0.24s,
+        box-shadow 0.24s;
 }
 .recent-card:hover {
-    transform: translateY(-2px);
-    border-color: var(--accent);
+    transform: translateY(-5px) scale(1.012);
+    border-color: rgba(var(--tint), 0.5);
+    box-shadow: 0 22px 44px -14px rgba(15, 23, 42, 0.18);
 }
-.recent-card .rc-top {
+.rc-poster {
+    position: relative;
+    height: 108px;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    background:
+        radial-gradient(240px 120px at 90% 15%, rgba(255, 255, 255, 0.95), transparent 72%),
+        linear-gradient(135deg, #f3f5fa 0%, #ffffff 78%);
+    border-bottom: 1px solid var(--border);
+}
+.rc-poster-top {
     display: flex;
     align-items: center;
+    justify-content: space-between;
     gap: 8px;
-    font-weight: 700;
 }
-.recent-card .rc-top span {
+.rc-match {
+    font-size: 0.72rem;
+    font-weight: 800;
+    color: var(--good);
+    background: var(--surface);
+    padding: 2px 9px;
+    border-radius: 999px;
+    border: 1px solid rgba(21, 128, 61, 0.25);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+}
+.rc-poster-title {
+    font-size: 1.06rem;
+    font-weight: 800;
+    color: var(--text);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    letter-spacing: -0.01em;
+}
+.rc-body {
+    padding: 12px 14px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
     flex: 1;
 }
 .recent-card .rc-meta {
-    font-size: 0.8rem;
+    font-size: 0.79rem;
     color: var(--text-2);
-    margin-top: 4px;
 }
 .rc-acts {
     display: flex;
-    gap: 6px;
-    margin-top: 10px;
+    gap: 8px;
+    margin-top: auto;
+    padding-top: 4px;
     align-items: center;
 }
 .rc-acts .btn {
@@ -365,17 +463,16 @@ body.has-data .dash-only {
     justify-content: center;
 }
 .pbar {
-    height: 6px;
+    height: 5px;
     border-radius: 99px;
     background: var(--surface-3);
     overflow: hidden;
-    margin-top: 10px;
 }
 .pbar i {
     display: block;
     height: 100%;
     border-radius: inherit;
-    background: linear-gradient(90deg, var(--accent), var(--accent-2));
+    background: linear-gradient(90deg, var(--accent), var(--progress-end));
     transition: width 0.5s var(--ease);
 }
 
@@ -385,26 +482,28 @@ body.has-data .dash-only {
     z-index: 200;
     display: none;
     place-items: center;
-    background: color-mix(in srgb, var(--bg) 70%, transparent);
-    backdrop-filter: blur(6px);
+    background: var(--header);
+    backdrop-filter: blur(8px);
 }
 #drag-overlay.show {
     display: grid;
 }
 .drag-box {
     padding: 60px 80px;
-    border: 3px dashed var(--accent);
-    border-radius: 28px;
+    border: 2.5px dashed var(--accent);
+    border-radius: 26px;
     background: var(--surface);
     color: var(--accent);
     font-size: 1.4rem;
     font-weight: 800;
     text-align: center;
+    box-shadow: var(--shadow-lg);
     animation: pulse 1.2s ease-in-out infinite;
 }
 .drag-box svg.i {
     width: 48px;
     height: 48px;
+    color: var(--accent);
     display: block;
     margin: 0 auto 12px;
 }
@@ -417,14 +516,15 @@ body.has-data .dash-only {
 .load-card {
     max-width: 640px;
     margin: 0 auto;
-    padding: 32px;
-    border-radius: 20px;
+    padding: 34px;
+    border-radius: 22px;
     background: var(--surface);
-    box-shadow: var(--shadow);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-lg);
     text-align: center;
 }
 .load-title {
-    font-size: 1.3rem;
+    font-size: 1.35rem;
     font-weight: 800;
 }
 .load-count {
@@ -433,8 +533,8 @@ body.has-data .dash-only {
     margin-top: 4px;
 }
 .bar {
-    height: 12px;
-    margin: 20px 0 12px;
+    height: 10px;
+    margin: 22px 0 12px;
     border-radius: 99px;
     background: var(--surface-3);
     overflow: hidden;
@@ -455,7 +555,7 @@ body.has-data .dash-only {
     inset: 0;
     background: repeating-linear-gradient(
         45deg,
-        rgba(255, 255, 255, 0.2) 0 10px,
+        rgba(255, 255, 255, 0.25) 0 10px,
         transparent 10px 20px
     );
     background-size: 28px 28px;
@@ -479,21 +579,21 @@ body.has-data .dash-only {
     color: var(--text-2);
 }
 
-/* Dashboard topbar & summary hero */
+/* Dashboard shell */
 #dashboard {
     display: none;
-    padding: 20px 0 60px;
+    padding: 18px 0 68px;
 }
 .notice {
     display: flex;
     gap: 12px;
     align-items: flex-start;
-    padding: 12px 14px;
+    padding: 12px 15px;
     margin-bottom: 12px;
     border-radius: 12px;
     border: 1px solid;
-    font-size: 0.9rem;
-    animation: fadeUp 0.35s var(--ease);
+    font-size: 0.88rem;
+    animation: fadeUp 0.32s var(--ease);
 }
 .notice > svg.i {
     margin-top: 2px;
@@ -503,17 +603,17 @@ body.has-data .dash-only {
 }
 .notice.warn {
     background: var(--warn-soft);
-    border-color: color-mix(in srgb, var(--warn) 35%, transparent);
+    border-color: rgba(180, 83, 9, 0.28);
 }
 .notice.warn > svg.i {
     color: var(--warn);
 }
 .notice.info {
-    background: var(--accent-soft);
-    border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+    background: rgba(37, 99, 235, 0.08);
+    border-color: rgba(37, 99, 235, 0.24);
 }
 .notice.info > svg.i {
-    color: var(--accent);
+    color: var(--info);
 }
 .notice summary {
     cursor: pointer;
@@ -529,19 +629,101 @@ body.has-data .dash-only {
     font-size: 0.78rem;
 }
 
+/* Pearl-White Featured Episode Billboard */
+.nf-billboard {
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    flex-wrap: wrap;
+    padding: 22px 26px;
+    margin-bottom: 16px;
+    border-radius: 18px;
+    background:
+        radial-gradient(560px 240px at 92% 8%, rgba(241, 245, 249, 0.9), transparent 68%),
+        linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow);
+    animation: fadeUp 0.35s var(--ease);
+}
+.nf-bb-left {
+    min-width: 0;
+    flex: 1 1 420px;
+}
+.nf-bb-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 6px;
+}
+.nf-bb-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 8px rgba(var(--tint), 0.55);
+}
+.nf-bb-title {
+    margin: 0 0 6px;
+    font-size: clamp(1.22rem, 2.2vw, 1.65rem);
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.nf-bb-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    align-items: center;
+    font-size: 0.84rem;
+    color: var(--text-2);
+}
+.nf-bb-prog {
+    margin-top: 12px;
+    max-width: 420px;
+    height: 5px;
+    border-radius: 99px;
+    background: var(--surface-3);
+    overflow: hidden;
+}
+.nf-bb-prog i {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, var(--accent), var(--progress-end));
+    transition: width 0.5s var(--ease);
+}
+.nf-bb-acts {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+/* Sticky Speed Studio Bar */
 .speedbar {
     position: sticky;
     top: 64px;
     z-index: 40;
-    margin-bottom: 18px;
+    margin-bottom: 16px;
     display: flex;
     align-items: center;
     gap: 10px 12px;
     flex-wrap: wrap;
-    padding: 12px 16px;
-    background: color-mix(in srgb, var(--surface) 88%, transparent);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    padding: 11px 16px;
+    background: var(--speed-bg, rgba(255, 255, 255, 0.88));
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
     border: 1px solid var(--border);
     border-radius: 16px;
     box-shadow: var(--shadow);
@@ -551,7 +733,7 @@ body.has-data .dash-only {
     align-items: center;
     gap: 8px;
     font-weight: 700;
-    font-size: 0.9rem;
+    font-size: 0.88rem;
     color: var(--text-2);
 }
 .sb-label svg.i {
@@ -578,7 +760,7 @@ body.has-data .dash-only {
     padding: 3px 9px;
     border-radius: 10px;
     background: var(--accent-soft);
-    border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+    border: 1px solid rgba(var(--tint), 0.25);
     color: var(--accent);
     transition:
         box-shadow 0.15s,
@@ -589,12 +771,12 @@ body.has-data .dash-only {
     box-shadow: 0 0 0 3px var(--accent-soft);
 }
 .speed-input-wrap input {
-    width: 56px;
+    width: 54px;
     border: 0;
     background: transparent;
     outline: none;
     text-align: right;
-    font-size: 1.18rem;
+    font-size: 1.12rem;
     font-weight: 800;
     font-variant-numeric: tabular-nums;
     color: var(--accent);
@@ -606,9 +788,10 @@ body.has-data .dash-only {
     margin: 0;
 }
 .speed-input-wrap span {
-    font-size: 1rem;
+    font-size: 0.95rem;
     font-weight: 800;
     margin-left: 1px;
+    color: var(--accent);
 }
 .speed-input-wrap.bump {
     animation: bump 0.25s var(--ease);
@@ -629,29 +812,16 @@ body.has-data .dash-only {
     padding: 0;
     background: transparent;
     color: inherit;
-    opacity: 0.65;
+    opacity: 0.7;
     font-size: 0.78rem;
     line-height: 1;
 }
 .chip-x:hover {
     opacity: 1;
-    background: rgba(0, 0, 0, 0.12);
-}
-.speed-val {
-    min-width: 88px;
-    padding: 4px 12px;
-    border-radius: 10px;
-    text-align: center;
-    font-size: 1.35rem;
-    font-weight: 800;
-    font-variant-numeric: tabular-nums;
-    color: var(--accent);
-    background: var(--accent-soft);
-}
-.speed-val.bump {
-    animation: bump 0.25s var(--ease);
+    background: rgba(15, 23, 42, 0.12);
 }
 
+/* Hero Progress & Speed Cards */
 .hero {
     display: grid;
     grid-template-columns: 330px 1fr;
@@ -699,9 +869,10 @@ body.has-data .dash-only {
     font-weight: 800;
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.02em;
+    color: var(--text);
 }
 .ring-sub {
-    font-size: 0.68rem;
+    font-size: 0.66rem;
     color: var(--muted);
     text-transform: uppercase;
     letter-spacing: 0.08em;
@@ -712,7 +883,7 @@ body.has-data .dash-only {
 }
 .pc-count {
     color: var(--text-2);
-    font-size: 0.9rem;
+    font-size: 0.88rem;
     font-variant-numeric: tabular-nums;
 }
 .kv {
@@ -721,7 +892,7 @@ body.has-data .dash-only {
     gap: 10px;
     padding: 7px 0;
     border-top: 1px dashed var(--border);
-    font-size: 0.88rem;
+    font-size: 0.87rem;
 }
 .kv span {
     color: var(--text-2);
@@ -776,7 +947,9 @@ body.has-data .dash-only {
     padding: 16px;
     border-radius: 14px;
     border: 1px solid var(--border);
-    background: var(--surface);
+    background:
+        radial-gradient(220px circle at var(--mx, 50%) var(--my, 0%), color-mix(in srgb, var(--c) 8%, transparent), transparent 65%),
+        var(--surface);
     box-shadow: var(--shadow);
     transition:
         transform 0.2s var(--ease),
@@ -799,11 +972,13 @@ body.has-data .dash-only {
 .speed-card.on {
     border-color: var(--c);
     box-shadow:
-        0 0 0 3px color-mix(in srgb, var(--c) 25%, transparent),
+        0 0 0 3px color-mix(in srgb, var(--c) 22%, transparent),
         var(--shadow);
 }
 .speed-card.custom {
-    background: linear-gradient(160deg, var(--accent-soft), var(--surface) 60%);
+    background:
+        radial-gradient(220px circle at var(--mx, 50%) var(--my, 0%), rgba(var(--tint), 0.12), transparent 65%),
+        linear-gradient(160deg, var(--accent-soft), var(--surface) 60%);
 }
 .sc-label {
     display: flex;
@@ -815,10 +990,10 @@ body.has-data .dash-only {
     color: var(--text-2);
 }
 .sc-pill {
-    font-size: 0.64rem;
+    font-size: 0.62rem;
     padding: 2px 7px;
     border-radius: 99px;
-    background: color-mix(in srgb, var(--c) 22%, transparent);
+    background: color-mix(in srgb, var(--c) 18%, transparent);
     color: var(--text);
     text-transform: uppercase;
     letter-spacing: 0.05em;
@@ -832,10 +1007,11 @@ body.has-data .dash-only {
 }
 .sc-time {
     margin: 6px 0 2px;
-    font-size: 1.7rem;
+    font-size: 1.65rem;
     font-weight: 800;
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.02em;
+    color: var(--text);
 }
 .sc-human {
     font-size: 0.82rem;
@@ -870,6 +1046,7 @@ body.has-data .dash-only {
     transition: width 0.45s var(--ease);
 }
 
+/* Tabs */
 .tabs {
     position: relative;
     display: flex;
@@ -889,7 +1066,7 @@ body.has-data .dash-only {
     font-weight: 700;
     color: var(--text-2);
     white-space: nowrap;
-    transition: color 0.15s;
+    transition: color 0.16s;
 }
 .tab:hover,
 .tab.on {
@@ -922,5 +1099,5 @@ body.has-data .dash-only {
 }
 .tabpanel.on {
     display: block;
-    animation: fadeUp 0.35s var(--ease);
+    animation: fadeUp 0.32s var(--ease);
 }

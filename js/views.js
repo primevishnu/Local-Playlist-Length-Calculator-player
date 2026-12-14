@@ -11,6 +11,7 @@ function showView(v) {
     $('#loading').style.display = v === 'loading' ? 'block' : 'none';
     $('#dashboard').style.display = v === 'dashboard' ? 'block' : 'none';
     document.body.classList.toggle('has-data', v === 'dashboard');
+    leonardo.setView(v);
     $('#folder-chip').style.display = v === 'dashboard' ? 'inline-flex' : 'none';
     $('#open-lbl').textContent = v === 'dashboard' ? 'Open another' : 'Open folder';
     if (v === 'landing') renderLandingDB();
@@ -43,8 +44,19 @@ const renderAll = () => {
     schedule('all');
 };
 
+/** Generates a deterministic cinema accent hue (0..359) from a playlist or section name. */
+function titleHue(str) {
+    let h = 2166136261;
+    const s = String(str || '');
+    for (let i = 0; i < s.length; i++) {
+        h ^= s.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+    }
+    return Math.abs(h) % 360;
+}
+
 // Landing page DB overview & saved playlists shelf
-/** Draws summary tiles and clickable saved-playlist cards on the welcome screen. */
+/** Draws summary tiles and clickable Netflix-style saved-playlist poster cards on the welcome screen. */
 function renderLandingDB() {
     const pls = S.allPlaylists || [];
     const st = S.dbStats || { totalRealSeconds: 0, totalContentSeconds: 0, dailyActivity: [] };
@@ -81,35 +93,46 @@ function renderLandingDB() {
         return;
     }
     const cardsHtml = pls
-        .map(x => {
+        .map((x, index) => {
             const pct = x.totalDuration ? ((x.watchedSec || 0) / x.totalDuration) * 100 : 0;
+            const pctRound = Math.round(pct);
             const speedMeta = x.speed ? ` · ${fmtSpeed(x.speed)}` : '';
-            const countMeta = `${Number(x.watchedCount) || 0} of ${Number(x.videoCount) || 0} watched`;
+            const countMeta = `${Number(x.watchedCount) || 0} of ${Number(x.videoCount) || 0} episodes`;
             const meta =
                 `${countMeta} · ${human(x.totalDuration || 0)}${speedMeta} · ` +
                 `${ago(x.lastOpenedAt || x.updatedAt)}`;
+            const hue = titleHue(x.root);
+            const matchText =
+                pctRound >= 100 ? 'Completed' : pctRound > 0 ? `${pctRound}% watched` : 'Ready to start';
             return `
-            <div class="recent-card" data-root="${esc(x.root)}" data-id="${esc(x.id)}" tabindex="0">
-                <div class="rc-top">
-                    <svg class="i" style="color:var(--accent)"><use href="#i-folder"/></svg>
-                    <span>${esc(x.root)}</span>
-                    <button class="icon-btn sm" data-forget aria-label="Delete from DB"
-                        data-tip="Delete this playlist from database">
-                        <svg class="i"><use href="#i-x"/></svg>
-                    </button>
+            <div class="recent-card" data-root="${esc(x.root)}" data-id="${esc(x.id)}"
+                style="--hue:${hue};--art:${leonardo.poster(index)}" tabindex="0">
+                <div class="rc-poster">
+                    <div class="rc-poster-top">
+                        <span class="rc-match">${matchText}</span>
+                        <button class="icon-btn sm" data-forget aria-label="Delete from DB"
+                            data-tip="Delete this playlist from database">
+                            <svg class="i"><use href="#i-x"/></svg>
+                        </button>
+                    </div>
+                    <div class="rc-poster-title">${esc(x.root)}</div>
                 </div>
-                <div class="rc-meta">${meta}</div>
-                <div class="pbar"><i style="width:${pct}%"></i></div>
-                <div class="rc-acts">
-                    <button class="btn small" data-open-db="${esc(x.id)}">Open DB View</button>
-                    <button class="btn small ghost" data-link-pl="${esc(x.id)}">Link &amp; Play</button>
+                <div class="rc-body">
+                    <div class="rc-meta">${meta}</div>
+                    <div class="pbar"><i style="width:${pct.toFixed(1)}%"></i></div>
+                    <div class="rc-acts">
+                        <button class="btn small nf-white" data-open-db="${esc(x.id)}">
+                            <svg class="i"><use href="#i-play"/></svg>Open
+                        </button>
+                        <button class="btn small" data-link-pl="${esc(x.id)}">Link &amp; Play</button>
+                    </div>
                 </div>
             </div>`;
         })
         .join('');
     el.innerHTML =
-        '<h3>Saved in Lite DB — click to open progress immediately, ' +
-        `or reconnect folder to play</h3><div class="recent-list">${cardsHtml}</div>`;
+        '<h3>Continue Watching &amp; Saved Library</h3>' +
+        `<div class="recent-list">${cardsHtml}</div>`;
 }
 
 // Header, notices, cards & progress ring
@@ -238,9 +261,135 @@ R.progress = () => {
           ? 'Continue watching'
           : 'Start watching';
     $('#continue-btn').dataset.tip = next ? `#${next.order} ${next.title}` : '';
+
+    // Render Netflix-style Featured Episode Billboard
+    const bbEl = $('#featured-banner');
+    if (bbEl) {
+        const feat = featuredVideo();
+        if (!feat) {
+            bbEl.innerHTML = '';
+        } else {
+            const eff = videoSpeed(feat);
+            const pos = S.pos[feat.path] || 0;
+            const epPct = isW(feat)
+                ? 100
+                : feat.duration > 0
+                  ? clamp(((pos || feat.maxPos || 0) / feat.duration) * 100, 0, 100)
+                  : 0;
+            const eye =
+                S.playing === feat.id
+                    ? 'NOW PLAYING'
+                    : pos > 5 && !isW(feat)
+                      ? `RESUME FROM ${clock(pos)}`
+                      : isW(feat)
+                        ? 'SERIES COMPLETE'
+                        : 'UP NEXT';
+            const playTxt =
+                pos > 5 && !isW(feat) ? 'Resume Episode' : isW(feat) ? 'Rewatch Episode' : 'Play Episode';
+            const secTxt = feat.section ? `<span>${esc(feat.section.split('/').join(' / '))}</span>` : '';
+            const resTxt = feat.height ? `<span class="badge">${fmtRes(feat)}</span>` : '';
+            const progMarkup =
+                epPct > 1 ? `<div class="nf-bb-prog"><i style="width:${epPct.toFixed(1)}%"></i></div>` : '';
+            bbEl.innerHTML = `
+                <div class="nf-billboard">
+                    <span class="scene" aria-hidden="true"><i></i><i></i><i></i></span>
+                    <div class="nf-bb-left">
+                        <div class="nf-bb-eyebrow">
+                            <span class="nf-bb-dot"></span>
+                            <span>${eye} · EPISODE #${feat.order} OF ${T.count}</span>
+                        </div>
+                        <h2 class="nf-bb-title" title="${esc(feat.title)}">${esc(feat.title)}</h2>
+                        <div class="nf-bb-meta">
+                            ${secTxt}
+                            <span>${clock(feat.duration)} (${clock(feat.duration / eff)} at ${fmtSpeed(eff)})</span>
+                            ${resTxt}
+                            ${feat.uploader ? `<span>${esc(feat.uploader)}</span>` : ''}
+                        </div>
+                        ${progMarkup}
+                    </div>
+                    <div class="nf-bb-acts">
+                        <button class="btn nf-white" data-feat-play="${feat.id}">
+                            <svg class="i"><use href="#i-play"/></svg>${playTxt}
+                        </button>
+                        <button class="btn" data-feat-details="${feat.id}">
+                            <svg class="i"><use href="#i-note"/></svg>Notes &amp; Speed
+                        </button>
+                    </div>
+                </div>`;
+        }
+    }
+
     const complete = T.count > 0 && T.remainingCount === 0;
     if (wasComplete === false && complete) celebrate();
     wasComplete = complete;
+};
+
+/** Renders the horizontal Netflix-style "Up Next & In Progress" episode carousel in the Videos tab. */
+R.rail = () => {
+    const wrap = $('#episode-rail-wrap');
+    if (!wrap) return;
+    if (!S.videos.length) {
+        wrap.innerHTML = '';
+        return;
+    }
+    // Prioritize in-progress videos, then next unwatched episodes, then first videos
+    const inProg = S.videos.filter(v => !isW(v) && (S.pos[v.path] > 5 || v.pos > 5));
+    const unwatched = S.videos.filter(v => !isW(v) && !inProg.includes(v));
+    const picks = [...inProg, ...unwatched].slice(0, 14);
+    const items = picks.length ? picks : S.videos.slice(0, 14);
+    const heading = picks.length ? 'Up Next &amp; In Progress' : 'Browse Episodes';
+
+    const cardsHtml = items
+        .map((v, index) => {
+            const eff = videoSpeed(v);
+            const pos = S.pos[v.path] || 0;
+            const pct = isW(v)
+                ? 100
+                : v.duration > 0
+                  ? clamp(((pos || v.maxPos || 0) / v.duration) * 100, 0, 100)
+                  : 0;
+            const hue = titleHue(v.section || v.title);
+            const subLabel =
+                pos > 5 && !isW(v)
+                    ? `Resume ${clock(pos)}`
+                    : v.section
+                      ? v.section.split('/').pop()
+                      : fmtSpeed(eff);
+            const progBar = pct > 1 ? `<div class="ep-prog"><i style="width:${pct.toFixed(1)}%"></i></div>` : '';
+            return `
+            <div class="ep-card${S.playing === v.id ? ' playing' : ''}" data-ep-play="${v.id}"
+                style="--hue:${hue};--art:${leonardo.poster(index)}" tabindex="0" role="button" aria-label="Play #${v.order} ${esc(v.title)}">
+                <div class="ep-thumb">
+                    <div class="ep-thumb-top">
+                        <span class="ep-num">#${v.order}</span>
+                        <span class="ep-dur">${clock(v.duration / eff)}</span>
+                    </div>
+                    <div class="ep-play-badge"><svg class="i"><use href="#i-play"/></svg></div>
+                    ${progBar}
+                </div>
+                <div class="ep-body">
+                    <div class="ep-title" title="${esc(v.title)}">${esc(v.title)}</div>
+                    <div class="ep-meta">${esc(subLabel)} · ${clock(v.duration)}</div>
+                </div>
+            </div>`;
+        })
+        .join('');
+
+    wrap.innerHTML = `
+        <div class="ep-rail-section">
+            <div class="ep-rail-head">
+                <h3><svg class="i" style="color:var(--accent)"><use href="#i-play"/></svg>${heading}</h3>
+                <div class="ep-rail-nav">
+                    <button class="icon-btn sm" data-rail-dir="-1" aria-label="Scroll left">
+                        <svg class="i" style="transform:rotate(90deg)"><use href="#i-chev"/></svg>
+                    </button>
+                    <button class="icon-btn sm" data-rail-dir="1" aria-label="Scroll right">
+                        <svg class="i" style="transform:rotate(-90deg)"><use href="#i-chev"/></svg>
+                    </button>
+                </div>
+            </div>
+            <div class="ep-rail" id="episode-rail">${cardsHtml}</div>
+        </div>`;
 };
 
 // Videos table & filters
@@ -272,7 +421,12 @@ function filteredVideos() {
     const k = S.sort.key,
         dir = S.sort.asc ? 1 : -1;
     list.sort((a, b) => {
-        const r = k === 'title' ? collator.compare(a.title, b.title) : (a[k] || 0) - (b[k] || 0);
+        const r =
+            k === 'title'
+                ? collator.compare(a.title, b.title)
+                : k === 'eff' // the custom-speed column shows duration ÷ each video's own speed
+                  ? a.duration / videoSpeed(a) - b.duration / videoSpeed(b)
+                  : (a[k] || 0) - (b[k] || 0);
         return r ? r * dir : a.order - b.order;
     });
     return list;
@@ -582,7 +736,8 @@ function computePlan() {
         S.speed,
         S.plan.mins,
         S.plan.days.join(''),
-        S.plan.start
+        S.plan.start,
+        iso(today()) // the schedule shifts when the calendar day changes
     ].join('|');
     if (_planMemo.key === key) return _planMemo.val;
     const budget = S.plan.mins * 60;
@@ -591,7 +746,7 @@ function computePlan() {
     if (!todo.length) val = { done: true };
     else if (!S.plan.days.some(Boolean)) val = { error: 'Pick at least one study day.' };
     else {
-        let d = parseISO(S.plan.start) || today();
+        let d = planStartDate();
         const sched = [];
         let cur = null;
         const nextDay = () => {
@@ -670,7 +825,7 @@ R.planner = () => {
 
     const tg = $('#tg-out');
     const T = totals();
-    const start = parseISO(S.plan.start) || today(),
+    const start = planStartDate(),
         target = parseISO(S.plan.target);
     if (!T.remaining) {
         tg.innerHTML = '<div class="result"><div class="big">Nothing left 🎉</div></div>';
@@ -681,7 +836,10 @@ R.planner = () => {
     } else {
         let days = 0,
             guard = 0;
-        for (let d = new Date(start); d <= target && guard < 36500; d = addDays(d, 1), guard++) {
+        // Compare calendar days as strings: where DST starts at midnight, addDays lands on 01:00
+        // and a Date comparison would skip the target day
+        const targetIso = iso(target);
+        for (let d = new Date(start); iso(d) <= targetIso && guard < 36500; d = addDays(d, 1), guard++) {
             if (S.plan.days[d.getDay()]) days++;
         }
         if (guard >= 36500) {
@@ -845,7 +1003,7 @@ function histogramSVG() {
         const r = Math.min(4, w / 2, h);
         const label = `${x.min}–${x.max} min`;
         const tipAttr = `${label}\n${x.count} video${x.count !== 1 ? 's' : ''} · ${human(x.secs)}`;
-        s += `<g class="col" data-act="hist" data-i="${i}" data-tip="${tipAttr}">`;
+        s += `<g class="col" data-act="hist" data-i="${i}" data-tip="${esc(tipAttr)}">`;
         if (x.count) {
             const pathD =
                 `M${bx},${mt + ih}V${top + r}Q${bx},${top} ${bx + r},${top}` +
@@ -941,11 +1099,11 @@ R.stats = () => {
                 const w = s.total ? (st.ws / s.total) * 100 : 0;
                 const trackW = maxT > 0 ? ((s.total / maxT) * 100).toFixed(1) : '0';
                 const tipTxt =
-                    `${esc(s.name)}\n${s.ids.length} videos · ${human(s.total)}\n` +
+                    `${s.name}\n${s.ids.length} videos · ${human(s.total)}\n` +
                     `Watched ${human(st.ws)} (${Math.round(w)}%)`;
                 const wBar = st.ws > 0 ? `<i class="w" style="width:${w}%"></i>` : '';
                 const rBar = st.rem > 0 ? '<i class="r" style="flex:1"></i>' : '';
-                return `<div class="sbar" data-act="gosec" data-sec="${esc(s.key)}" data-tip="${tipTxt}">
+                return `<div class="sbar" data-act="gosec" data-sec="${esc(s.key)}" data-tip="${esc(tipTxt)}">
                     <span class="nm">${esc(s.name)}</span>
                     <div>
                         <div class="strack" style="width:${trackW}%;animation-delay:${Math.min(i, 20) * 25}ms">

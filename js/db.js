@@ -155,6 +155,20 @@ const SqliteDriver = {
 };
 
 /** Offline storage adapter using browser IndexedDB (with an in-memory map fallback if IDB is restricted). */
+/** True when a stored video row carries anything the user would be upset to lose. */
+function hasUserData(v) {
+    return !!(
+        v.watched ||
+        String(v.notes || '').trim() ||
+        v.starred ||
+        v.customSpeed > 0 ||
+        v.pos > 0 ||
+        v.maxPos > 0 ||
+        v.playCount > 0 ||
+        v.watchSeconds > 0
+    );
+}
+
 const IdbDriver = {
     mode: 'indexeddb',
     _db: null,
@@ -205,10 +219,31 @@ const IdbDriver = {
                 };
                 req.onsuccess = () => res(req.result);
                 req.onerror = () => rej(req.error);
+                // Another tab holds an older version open: don't hang forever waiting for it
+                req.onblocked = () => rej(new Error('IndexedDB upgrade blocked by another open tab'));
             });
+            // Let a future version in another tab upgrade, and reopen if the browser closes the
+            // connection (storage pressure / site data cleared) instead of failing every later write.
+            this._db.onversionchange = () => {
+                this._db?.close();
+                this._db = null;
+            };
+            this._db.onclose = () => {
+                this._db = null;
+            };
             return this._db;
-        } catch {
+        } catch (err) {
             this._useMem = true;
+            console.error('IndexedDB unavailable, using in-memory storage:', err);
+            try {
+                toast(
+                    'Browser storage is unavailable (private window or blocked site data) — ' +
+                        'progress will NOT be saved after this tab closes. ' +
+                        'Use Launch Analyzer.bat for permanent SQLite storage.',
+                    'warn',
+                    9000
+                );
+            } catch {}
             return null;
         }
     },
@@ -372,6 +407,7 @@ const IdbDriver = {
             bByP = new Map(),
             sByP = new Map();
         vids.forEach(v => {
+            if (v.order < 0) return; // detached (file missing at last scan) — kept only for its history
             if (!vByP.has(v.playlistId)) vByP.set(v.playlistId, []);
             vByP.get(v.playlistId).push(v);
         });
@@ -404,7 +440,8 @@ const IdbDriver = {
             })
             .sort((a, b) => (b.lastOpenedAt || 0) - (a.lastOpenedAt || 0));
     },
-    async getPlaylist(id) {
+    /** `includeDetached` also returns rows whose file was missing at the last scan (order < 0). */
+    async getPlaylist(id, includeDetached = false) {
         const db = await this._open();
         const p = db
             ? await this._reqP(
@@ -412,11 +449,12 @@ const IdbDriver = {
               )
             : this._mem.playlists.get(id);
         if (!p) return null;
-        const [videos, bookmarks, sessions] = await Promise.all([
+        const [allVideos, bookmarks, sessions] = await Promise.all([
             this._all('videos', 'by_playlist', id),
             this._all('bookmarks', 'by_playlist', id),
             this._all('watch_sessions', 'by_playlist', id)
         ]);
+        const videos = includeDetached ? allVideos : allVideos.filter(v => !(v.order < 0));
         videos.sort((a, b) => (a.order || 0) - (b.order || 0));
         bookmarks.sort(
             (a, b) => collator.compare(a.videoPath, b.videoPath) || a.timeSec - b.timeSec
@@ -427,7 +465,7 @@ const IdbDriver = {
     async upsertPlaylist(payload) {
         const pid = String(payload.id || payload.root || '').trim();
         const ts = Date.now();
-        const existing = await this.getPlaylist(pid);
+        const existing = await this.getPlaylist(pid, true);
         const prevMap = new Map((existing?.videos || []).map(v => [v.path, v]));
         const prevP = existing?.playlist;
         const videos = (payload.videos || []).map((v, i) => {
@@ -486,8 +524,13 @@ const IdbDriver = {
             const vs = tx.objectStore('videos');
             const oldKeys = await this._reqP(vs.index('by_playlist').getAllKeys(pid));
             const keep = new Set(videos.map(v => v.path));
+            // Missing files: drop rows with no user data; detach (order = -1) rows that hold progress,
+            // notes, stars or pinned speeds so a rename/move/unreadable file never destroys history.
             oldKeys.forEach(k => {
-                if (!keep.has(k[1])) vs.delete(k);
+                if (keep.has(k[1])) return;
+                const prev = prevMap.get(k[1]);
+                if (prev && hasUserData(prev)) vs.put({ ...prev, order: -1, updatedAt: ts });
+                else vs.delete(k);
             });
             videos.forEach(v => vs.put(v));
         });
@@ -532,7 +575,16 @@ const IdbDriver = {
         if (!updates?.length) return { ok: true, changed: 0 };
         const ts = Date.now();
         let changed = 0;
-        await this._tx(['playlists', 'videos'], 'readwrite', async tx => {
+        const touchPlaylist = updates.some(
+            u =>
+                'watched' in u ||
+                'customSpeed' in u ||
+                'starred' in u ||
+                'notes' in u ||
+                'watchSecondsDelta' in u
+        );
+        const stores = touchPlaylist ? ['playlists', 'videos'] : ['videos'];
+        await this._tx(stores, 'readwrite', async tx => {
             const vs = tx.objectStore('videos');
             for (const u of updates) {
                 const cur = await this._reqP(vs.get([playlistId, u.path]));
@@ -559,7 +611,7 @@ const IdbDriver = {
                 vs.put(next);
                 changed++;
             }
-            if (changed) {
+            if (changed && touchPlaylist) {
                 const ps = tx.objectStore('playlists');
                 const p = await this._reqP(ps.get(playlistId));
                 if (p) ps.put({ ...p, updatedAt: ts });
@@ -723,6 +775,13 @@ const IdbDriver = {
         };
     },
     async importAll(data, merge = true) {
+        if (!data || typeof data !== 'object') throw new Error('Backup file is not a JSON object');
+        // Backup files are user-supplied: coerce every field to the type the app expects, like the
+        // SQLite importer does, so one malformed value can't break startup or charts later.
+        const num = (x, d = 0) => (Number.isFinite(+x) ? +x : d);
+        const str = x => (x == null ? '' : String(x));
+        const isoDay = x => (typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x) ? x : null);
+        const arr = x => (Array.isArray(x) ? x : []);
         if (!merge) await this.clearAll();
         const ts = Date.now();
         const imported = { playlists: 0, videos: 0, bookmarks: 0, sessions: 0 };
@@ -736,11 +795,16 @@ const IdbDriver = {
                     vs = tx.objectStore('videos'),
                     bs = tx.objectStore('bookmarks'),
                     ss = tx.objectStore('watch_sessions');
-                for (const p of data.playlists || []) {
+                for (const p of arr(data.playlists)) {
+                    if (!p || typeof p !== 'object') continue;
                     const pid = String(p.id || p.root || '').trim();
                     if (!pid) continue;
                     const ex = await this._reqP(ps.get(pid));
-                    const sec = p.sections && p.sections.length ? p.sections : ex?.sections || [];
+                    const sec = arr(p.sections).length ? p.sections : ex?.sections || [];
+                    const days =
+                        Array.isArray(p.planDays) && p.planDays.length === 7
+                            ? p.planDays.map(x => (x ? 1 : 0))
+                            : null;
                     const nNotes =
                         p.notes && String(p.notes).trim() ? String(p.notes) : ex?.notes || '';
                     ps.put({
@@ -750,65 +814,85 @@ const IdbDriver = {
                         totalDuration: Math.max(ex?.totalDuration || 0, +p.totalDuration || 0),
                         totalSize: Math.max(ex?.totalSize || 0, +p.totalSize || 0),
                         sections: sec,
-                        speed: p.speed ?? ex?.speed ?? null,
-                        planMins: p.planMins ?? ex?.planMins ?? null,
-                        planDays: p.planDays ?? ex?.planDays ?? null,
-                        planStart: p.planStart ?? ex?.planStart ?? null,
-                        planTarget: p.planTarget ?? ex?.planTarget ?? null,
+                        speed: num(p.speed) > 0 ? +p.speed : (ex?.speed ?? null),
+                        planMins: num(p.planMins) > 0 ? +p.planMins : (ex?.planMins ?? null),
+                        planDays: days ?? ex?.planDays ?? null,
+                        planStart: isoDay(p.planStart) ?? ex?.planStart ?? null,
+                        planTarget: isoDay(p.planTarget) ?? ex?.planTarget ?? null,
                         notes: nNotes,
                         createdAt: ex?.createdAt || p.createdAt || ts,
                         updatedAt: ts,
-                        lastOpenedAt: Math.max(ex?.lastOpenedAt || 0, p.lastOpenedAt || ts)
+                        lastOpenedAt: Math.max(ex?.lastOpenedAt || 0, num(p.lastOpenedAt, ts))
                     });
                     imported.playlists++;
                 }
-                for (const v of data.videos || []) {
-                    if (!v.playlistId || !v.path) continue;
-                    const ex = await this._reqP(vs.get([v.playlistId, v.path]));
+                for (const v of arr(data.videos)) {
+                    if (!v || typeof v !== 'object' || !v.playlistId || !v.path) continue;
+                    const playlistId = str(v.playlistId).trim(),
+                        path = str(v.path);
+                    const ex = await this._reqP(vs.get([playlistId, path]));
                     const vNotes =
                         v.notes && String(v.notes).trim() ? String(v.notes) : ex?.notes || '';
                     vs.put({
                         ...(ex || {}),
-                        ...v,
+                        playlistId,
+                        path,
+                        order: ex ? ex.order : num(v.order),
+                        section: str(v.section ?? ex?.section),
+                        name: str(v.name ?? ex?.name),
+                        title: str(v.title ?? ex?.title),
+                        ext: str(v.ext ?? ex?.ext),
+                        duration: num(v.duration, ex?.duration || 0),
+                        width: num(v.width, ex?.width || 0),
+                        height: num(v.height, ex?.height || 0),
+                        size: num(v.size, ex?.size || 0),
+                        uploader: str(v.uploader ?? ex?.uploader),
+                        date: str(v.date ?? ex?.date),
+                        plIndex: num(v.plIndex, ex?.plIndex || 0),
+                        hasInfo: !!(v.hasInfo ?? ex?.hasInfo),
+                        dupOf: ex?.dupOf ?? null,
+                        source: str(v.source || ex?.source || 'video'),
                         watched: !!(ex?.watched || v.watched),
-                        watchedAt: ex?.watchedAt || v.watchedAt || null,
-                        pos: (v.pos > 0 ? +v.pos : ex?.pos) || 0,
-                        maxPos: Math.max(ex?.maxPos || 0, +v.maxPos || 0),
-                        playCount: Math.max(ex?.playCount || 0, +v.playCount || 0),
-                        watchSeconds: Math.max(ex?.watchSeconds || 0, +v.watchSeconds || 0),
-                        customSpeed: v.customSpeed ?? ex?.customSpeed ?? null,
+                        watchedAt: ex?.watchedAt || num(v.watchedAt) || null,
+                        pos: (num(v.pos) > 0 ? +v.pos : ex?.pos) || 0,
+                        maxPos: Math.max(ex?.maxPos || 0, num(v.maxPos)),
+                        playCount: Math.max(ex?.playCount || 0, num(v.playCount)),
+                        watchSeconds: Math.max(ex?.watchSeconds || 0, num(v.watchSeconds)),
+                        customSpeed: num(v.customSpeed) > 0 ? +v.customSpeed : (ex?.customSpeed ?? null),
                         starred: !!(ex?.starred || v.starred),
                         notes: vNotes,
-                        lastPlayedAt: Math.max(ex?.lastPlayedAt || 0, v.lastPlayedAt || 0) || null,
+                        lastPlayedAt: Math.max(ex?.lastPlayedAt || 0, num(v.lastPlayedAt)) || null,
                         updatedAt: ts
                     });
                     imported.videos++;
                 }
                 const exBms = await this._reqP(bs.getAll());
-                for (const b of data.bookmarks || []) {
-                    if (!b.playlistId || !b.videoPath) continue;
+                for (const b of arr(data.bookmarks)) {
+                    if (!b || typeof b !== 'object' || !b.playlistId || !b.videoPath) continue;
                     if (
                         !exBms.some(
                             x =>
                                 x.playlistId === b.playlistId &&
                                 x.videoPath === b.videoPath &&
-                                Math.abs(x.timeSec - b.timeSec) < 0.5 &&
-                                x.label === (b.label || '')
+                                Math.abs(x.timeSec - num(b.timeSec)) < 0.5 &&
+                                x.label === str(b.label)
                         )
                     ) {
-                        bs.add({
-                            playlistId: b.playlistId,
-                            videoPath: b.videoPath,
-                            timeSec: +b.timeSec || 0,
-                            label: b.label || '',
-                            createdAt: b.createdAt || ts
-                        });
+                        const bm = {
+                            playlistId: str(b.playlistId),
+                            videoPath: str(b.videoPath),
+                            timeSec: Math.max(0, num(b.timeSec)),
+                            label: str(b.label),
+                            createdAt: num(b.createdAt, ts)
+                        };
+                        bs.add(bm);
+                        exBms.push(bm); // de-duplicate within the same file too
                         imported.bookmarks++;
                     }
                 }
                 const exSess = await this._reqP(ss.getAll());
-                for (const s of data.watchSessions || []) {
-                    if (!s.playlistId || !s.videoPath) continue;
+                for (const s of arr(data.watchSessions)) {
+                    if (!s || typeof s !== 'object' || !s.playlistId || !s.videoPath) continue;
                     if (
                         !exSess.some(
                             x =>
@@ -818,13 +902,21 @@ const IdbDriver = {
                                 x.endedAt === s.endedAt
                         )
                     ) {
-                        const { id: _dropId, ...sessRest } = s;
-                        const endedAt = sessRest.endedAt || Date.now();
-                        ss.add({
-                            ...sessRest,
+                        const endedAt = num(s.endedAt) || Date.now();
+                        const sess = {
+                            playlistId: str(s.playlistId),
+                            videoPath: str(s.videoPath),
+                            videoTitle: str(s.videoTitle),
+                            startedAt: num(s.startedAt, endedAt),
                             endedAt,
-                            dateIso: sessRest.dateIso || iso(new Date(endedAt))
-                        });
+                            realSeconds: Math.max(0, num(s.realSeconds)),
+                            contentSeconds: Math.max(0, num(s.contentSeconds)),
+                            avgSpeed: num(s.avgSpeed, 1) > 0 ? +s.avgSpeed : 1,
+                            completed: !!s.completed,
+                            dateIso: isoDay(s.dateIso) || iso(new Date(endedAt))
+                        };
+                        ss.add(sess);
+                        exSess.push(sess);
                         imported.sessions++;
                     }
                 }
@@ -906,16 +998,18 @@ const DB = {
     },
     _lastErrWarn: 0,
     /** Warns the user (at most once every 6s) if the Python server was closed mid-session. */
-    notifyWriteError() {
+    notifyWriteError(err) {
+        if (err) console.error('Database write failed:', err);
         const now = Date.now();
-        if (this.driver.mode === 'sqlite' && now - this._lastErrWarn > 6000) {
-            this._lastErrWarn = now;
-            toast(
-                'Database save failed — check that Launch Analyzer.bat server is running',
-                'warn',
-                4000
-            );
-        }
+        if (now - this._lastErrWarn <= 6000) return;
+        this._lastErrWarn = now;
+        toast(
+            this.driver.mode === 'sqlite'
+                ? 'Database save failed — check that the Launch Analyzer.bat server is still running'
+                : `Couldn't save to browser storage${err?.name === 'QuotaExceededError' ? ' (disk quota full)' : ''} — your latest change may be lost`,
+            'warn',
+            5000
+        );
     },
     /** One-time automatic upgrade from older localStorage-only versions into SQLite/IndexedDB. */
     async _migrateLegacy(settings) {

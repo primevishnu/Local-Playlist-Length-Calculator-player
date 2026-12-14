@@ -20,11 +20,20 @@ goto :fallback
 :run_py
 py -3 "%~dp0server.py" %*
 if not errorlevel 1 exit /b 0
-goto :fallback
+goto :server_failed
 
 :run_python
 python "%~dp0server.py" %*
 if not errorlevel 1 exit /b 0
+
+:server_failed
+REM The server started but crashed (locked/corrupt DB, etc.). Don't silently switch to browser
+REM storage - that is a SEPARATE, empty database and would look like all progress vanished.
+echo.
+echo The SQLite server stopped with an error (see the message above).
+echo Your progress is safe in playlist_tracker.db. Fix the error and run this launcher again.
+echo Press any key to open standalone browser mode instead (uses separate browser storage)...
+pause >nul
 
 :fallback
 echo Python SQLite server unavailable or exited - opening standalone HTML mode...

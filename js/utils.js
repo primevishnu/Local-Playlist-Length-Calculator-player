@@ -130,11 +130,23 @@ const normalizeSpeed = v => {
 function iso(d) {
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
+/** Parses "YYYY-MM-DD" as a local date; returns null for anything malformed (an Invalid Date is truthy
+ *  and would make the planner's day-walking loops spin forever). */
 function parseISO(s) {
-    const [y, m, d] = String(s || '')
-        .split('-')
-        .map(Number);
-    return y ? new Date(y, m - 1, d) : null;
+    const m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(String(s || '').trim());
+    if (!m) return null;
+    const y = +m[1],
+        mo = +m[2],
+        d = +m[3];
+    const dt = new Date(y, mo - 1, d);
+    return isNaN(dt) || dt.getMonth() !== mo - 1 || dt.getDate() !== d ? null : dt;
+}
+
+/** The plan starts at its saved start date, but never in the past: remaining videos are scheduled from today. */
+function planStartDate() {
+    const t = today();
+    const s = parseISO(S.plan.start);
+    return s && s > t ? s : t;
 }
 function addDays(d, n) {
     const x = new Date(d);
@@ -192,7 +204,7 @@ function computeStreak(dailyActivity) {
 function tween(el, to, fmt, dur = 450) {
     const from = el._cur ?? 0;
     cancelAnimationFrame(el._raf);
-    if (Math.abs(from - to) < 1e-6) {
+    if (document.documentElement.dataset.motion === 'off' || Math.abs(from - to) < 1e-6) {
         el._cur = to;
         el.textContent = fmt(to);
         return;
@@ -223,6 +235,7 @@ function toast(msg, type = '', ms = 2600) {
 /** Triggers celebratory toast and falling confetti when every video in the playlist is watched. */
 function celebrate() {
     toast('🎉 Playlist complete — nice work!', 'good', 4000);
+    if (document.documentElement.dataset.motion === 'off') return;
     const c = document.createElement('div');
     c.className = 'confetti';
     const colors = ['#60a5fa', '#a78bfa', '#34d399', '#fbbf24', '#f472b6'];

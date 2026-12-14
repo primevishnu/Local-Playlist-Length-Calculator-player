@@ -68,9 +68,21 @@ async function pool(items, limit, fn) {
     await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
 }
 
+const _activeProbes = new Set();
+
+/** Aborts any in-flight video metadata probes immediately when user cancels analysis. */
+function abortActiveProbes() {
+    for (const fn of _activeProbes) fn();
+    _activeProbes.clear();
+}
+
 /** Measures a local video's duration and pixel resolution using an offscreen <video> element. */
 function probe(file, timeoutMs = 12000) {
     return new Promise(resolve => {
+        if (S.abort) {
+            resolve({ error: 'aborted' });
+            return;
+        }
         const v = document.createElement('video');
         v.preload = 'metadata';
         v.muted = true;
@@ -79,7 +91,9 @@ function probe(file, timeoutMs = 12000) {
         const finish = res => {
             if (done) return;
             done = true;
+            _activeProbes.delete(abortFn);
             clearTimeout(timer);
+            v.onloadedmetadata = v.ondurationchange = v.ontimeupdate = v.onerror = null;
             v.removeAttribute('src');
             try {
                 v.load();
@@ -87,6 +101,8 @@ function probe(file, timeoutMs = 12000) {
             URL.revokeObjectURL(url);
             resolve(res);
         };
+        const abortFn = () => finish({ error: 'aborted' });
+        _activeProbes.add(abortFn);
         const ok = () =>
             isFinite(v.duration) && v.duration > 0
                 ? { duration: v.duration, width: v.videoWidth, height: v.videoHeight }
@@ -136,6 +152,25 @@ function buildSections(root, videos) {
     return [...m.values()];
 }
 
+/**
+ * Picks the playlist id for a scanned folder. Two different folders can share a name
+ * ("Season 1", or every loose-file drop being "Dropped files"); reusing the id would merge their
+ * progress and detach the other folder's videos. A stored playlist is only reused when at least
+ * half of the smaller file list matches by path; otherwise "Name (2)", "Name (3)", … is used.
+ */
+async function resolvePlaylistId(root, paths) {
+    const pathSet = new Set(paths);
+    for (let n = 1; n <= 50; n++) {
+        const id = n === 1 ? root : `${root} (${n})`;
+        const data = await DB.driver.getPlaylist(id);
+        if (!data || !data.videos?.length) return { id, cached: data || null };
+        const hit = data.videos.filter(v => pathSet.has(v.path)).length;
+        if (hit >= Math.max(1, Math.ceil(0.5 * Math.min(data.videos.length, paths.length))))
+            return { id, cached: data };
+    }
+    return { id: `${root} (${Date.now()})`, cached: null };
+}
+
 /** Main folder-scanning pipeline: filters video files, reads yt-dlp info, probes lengths, and saves to DB. */
 async function analyze(
     list,
@@ -158,10 +193,12 @@ async function analyze(
         root = root || [...firsts][0];
         paths = paths.map(p => p.slice(p.indexOf('/') + 1));
     }
-    root = root || 'Dropped files';
+    // Both DB drivers trim playlist ids; keep S.root identical or every later save misses the row
+    root = String(root || '').trim() || 'Dropped files';
 
     const vids = [],
-        infos = [];
+        infos = [],
+        subs = [];
     list.forEach((x, i) => {
         const n = x.file.name.toLowerCase();
         if (n.endsWith('.info.json')) {
@@ -169,15 +206,21 @@ async function analyze(
             return;
         }
         const ext = n.includes('.') ? n.split('.').pop() : '';
+        if (ext === 'vtt' || ext === 'srt') {
+            subs.push({ file: x.file, path: paths[i], ext });
+            return;
+        }
         if (VIDEO_EXT.includes(ext) || (x.file.type || '').startsWith('video/'))
             vids.push({ file: x.file, path: paths[i], ext });
     });
     if (!vids.length) {
+        S.pendingPlay = null;
         toast(`No video files found in “${root}”.`, 'warn', 3500);
         return;
     }
 
     closePlayer();
+    if (typeof closeVideoModal === 'function') closeVideoModal(); // vmId is an index into the OLD list
     const token = ++S.job;
     S.abort = false;
     const prevView = S.videos.length ? 'dashboard' : 'landing';
@@ -185,11 +228,13 @@ async function analyze(
     const t0 = performance.now();
 
     let cachedData = null;
-    if (S.allPlaylists.some(p => p.id === root || p.root === root)) {
-        try {
-            cachedData = await DB.driver.getPlaylist(root);
-        } catch {}
-    }
+    try {
+        ({ id: root, cached: cachedData } = await resolvePlaylistId(
+            root,
+            vids.map(v => v.path)
+        ));
+    } catch {}
+    if (S.job !== token) return;
     const cachedByPath = new Map((cachedData?.videos || []).map(v => [v.path, v]));
 
     // Parse yt-dlp metadata if present
@@ -208,7 +253,10 @@ async function analyze(
                     date: j.upload_date,
                     duration: +j.duration || 0,
                     plIndex: +j.playlist_index || 0,
-                    id: j.id
+                    id: j.id,
+                    // Codec/frame-rate let the player explain decode-bound stalls (AV1/VP9 at high speed)
+                    vcodec: typeof j.vcodec === 'string' && j.vcodec !== 'none' ? j.vcodec : '',
+                    fps: +j.fps || 0
                 };
                 infoByBase.set(it.path.slice(0, -'.info.json'.length).toLowerCase(), d);
                 if (d.id) infoById.set(String(d.id), d);
@@ -220,6 +268,34 @@ async function analyze(
         if (infoByBase.has(base)) return infoByBase.get(base);
         const m = it.file.name.match(/\[([A-Za-z0-9_-]{6,})\]\.[^.]+$/);
         return m ? infoById.get(m[1]) : null;
+    };
+
+    // Index matching local subtitle tracks (.vtt / .srt) by stem (including language suffixes like .en.vtt)
+    const subsByBase = new Map();
+    for (const s of subs) {
+        const lower = s.path.toLowerCase();
+        const noExt = lower.slice(0, -(s.ext.length + 1));
+        const langMatch = noExt.match(/\.([a-z]{2,3}(?:-[a-z]{2,4})?)$/i);
+        const stem = langMatch ? noExt.slice(0, -langMatch[0].length) : noExt;
+        const lang = langMatch ? langMatch[1].toUpperCase() : 'CC';
+        const entry = { file: s.file, ext: s.ext, label: lang, lang: lang.toLowerCase() };
+        if (!subsByBase.has(noExt)) subsByBase.set(noExt, []);
+        subsByBase.get(noExt).push(entry);
+        if (stem !== noExt) {
+            if (!subsByBase.has(stem)) subsByBase.set(stem, []);
+            subsByBase.get(stem).push(entry);
+        }
+    }
+    const matchSubs = it => {
+        const base = it.path.replace(/\.[^./]+$/, '').toLowerCase();
+        const found = subsByBase.get(base) || [];
+        const seen = new Set();
+        return found.filter(x => {
+            const k = x.file.name;
+            if (seen.has(k)) return false;
+            seen.add(k);
+            return true;
+        });
     };
 
     // Probe durations concurrently (using DB cache hit when size & path match)
@@ -275,7 +351,10 @@ async function analyze(
                 uploader: info?.uploader || '',
                 date: info?.date || '',
                 plIndex: info?.plIndex || 0,
-                hasInfo: !!info
+                vcodec: info?.vcodec || '',
+                fps: info?.fps || 0,
+                hasInfo: !!info,
+                subtitles: matchSubs(it)
             });
         } else {
             skipped.push({
@@ -297,17 +376,27 @@ async function analyze(
 
     if (S.job !== token) return;
     if (S.abort) {
+        S.pendingPlay = null;
         showView(prevView);
         toast('Analysis cancelled');
         return;
     }
     if (!out.length) {
+        S.pendingPlay = null;
         showView(prevView);
         toast(`None of the ${vids.length} videos could be read by this browser.`, 'warn', 4500);
         return;
     }
-    if (dirHandle) await HandleStore.set(root, dirHandle);
-    await commit(root, out, skipped, ((performance.now() - t0) / 1000).toFixed(1), cacheHits);
+    try {
+        if (dirHandle) await HandleStore.set(root, dirHandle).catch(() => {});
+        await commit(root, out, skipped, ((performance.now() - t0) / 1000).toFixed(1), cacheHits);
+    } catch (err) {
+        // Never strand the user on the loading screen (which also blocks every future folder open)
+        console.error('Saving playlist failed:', err);
+        S.pendingPlay = null;
+        if (S.view === 'loading') showView(prevView);
+        toast(`Couldn't save “${root}” to the database: ${err?.message || err}`, 'warn', 6000);
+    }
 }
 
 /** Hydrates in-memory state `S` from scanned videos merged with saved progress/notes/bookmarks from DB. */
@@ -346,8 +435,8 @@ function applyLoadedPlaylist(root, videos, skipped, dbRes) {
     if (pl?.speed > 0) S.speed = clamp(+pl.speed, MIN_SPEED, MAX_SPEED);
     if (pl?.planMins >= 5) S.plan.mins = clamp(+pl.planMins, 5, 720);
     if (Array.isArray(pl?.planDays) && pl.planDays.length === 7) S.plan.days = pl.planDays;
-    if (pl?.planStart) S.plan.start = pl.planStart;
-    if (pl?.planTarget) S.plan.target = pl.planTarget;
+    S.plan.start = pl?.planStart || iso(today());
+    S.plan.target = pl?.planTarget || iso(addDays(today(), 30));
     S.wver++;
     S.vver++;
 
@@ -370,6 +459,8 @@ async function commit(root, out, skipped, secs, cacheHits = 0) {
     out.sort(
         (a, b) =>
             collator.compare(a.section, b.section) ||
+            // Indexed (yt-dlp playlist_index) files first, then by index; keeps the comparator transitive
+            !!b.plIndex - !!a.plIndex ||
             (a.plIndex && b.plIndex ? a.plIndex - b.plIndex : 0) ||
             collator.compare(a.name, b.name)
     );
@@ -428,8 +519,10 @@ async function commit(root, out, skipped, secs, cacheHits = 0) {
     const pending = S.pendingPlay;
     S.pendingPlay = null;
     if (pending) {
-        const match = S.videos.find(v => v.path === pending.path) || S.videos[0];
+        // Only resume the exact video that was requested; never seek some other video to its time
+        const match = S.videos.find(v => v.path === pending.path);
         if (match && match.file) openPlayer(match.id, pending.seekSec);
+        else toast(`Loaded “${S.root}” — couldn't find ${pending.path} in it`, 'warn', 4500);
     } else {
         toast(
             cacheHits
@@ -444,6 +537,8 @@ async function commit(root, out, skipped, secs, cacheHits = 0) {
 async function openCachedPlaylist(playlistId) {
     S.job++;
     S.abort = true;
+    closePlayer();
+    if (typeof closeVideoModal === 'function') closeVideoModal();
     const dbRes = await DB.driver.getPlaylist(playlistId);
     if (!dbRes || !dbRes.videos?.length) {
         toast('No cached videos found for this playlist', 'warn');
@@ -474,5 +569,5 @@ async function reconnectFolder(pendingPlay = null, targetRoot = null) {
             }
         } catch {}
     }
-    if (typeof openPicker === 'function') openPicker();
+    if (typeof openPicker === 'function') openPicker(true);
 }

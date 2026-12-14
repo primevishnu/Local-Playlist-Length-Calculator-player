@@ -49,7 +49,7 @@ function activitySVG(dailyActivity) {
         const tipAttr =
             `${d.label}\n${human(d.realSeconds)} real · ${human(d.contentSeconds)} content\n` +
             sessLabel;
-        s += `<g class="col" data-tip="${tipAttr}">`;
+        s += `<g class="col" data-tip="${esc(tipAttr)}">`;
         if (mins > 0) {
             const pathD =
                 `M${bx},${mt + ih}V${top + r}Q${bx},${top} ${bx + r},${top}` +
@@ -382,6 +382,10 @@ function openVideoModal(id) {
 }
 
 function closeVideoModal() {
+    // The notes box saves on a 300ms debounce; flush the last keystrokes before forgetting vmId
+    const ta = $('#vm-notes');
+    const v = vmId != null ? S.videos[vmId] : null;
+    if (v && ta && ta.value !== (v.notes || '')) updateVideoProps(vmId, { notes: ta.value });
     vmId = null;
     videoModal.classList.remove('show');
     videoModal.setAttribute('aria-hidden', 'true');
@@ -644,15 +648,23 @@ async function importPayloadFromJson(j) {
             const paths = [...new Set([...watchedSet, ...Object.keys(posMap)])];
             const existingPl = await DB.driver.getPlaylist(targetRoot).catch(() => null);
             if (existingPl) {
-                const existingPaths = new Set((existingPl.videos || []).map(v => v.path));
+                // Restoring only ADDS progress (same as the open-playlist branch): it never un-watches
+                // a video or moves a saved position backwards because an older backup lacked it.
+                const existingByPath = new Map((existingPl.videos || []).map(v => [v.path, v]));
                 const patchList = paths
-                    .filter(p => existingPaths.has(p))
-                    .map(p => ({
-                        path: p,
-                        watched: watchedSet.has(p),
-                        watchedAt: watchedSet.has(p) ? ts : null,
-                        pos: +posMap[p] || 0
-                    }));
+                    .filter(p => existingByPath.has(p))
+                    .map(p => {
+                        const cur = existingByPath.get(p);
+                        const u = { path: p };
+                        if (watchedSet.has(p) && !cur.watched) {
+                            u.watched = true;
+                            u.watchedAt = ts;
+                        }
+                        const pos = +posMap[p] || 0;
+                        if (pos > (cur.pos || 0)) u.pos = pos;
+                        return u;
+                    })
+                    .filter(u => Object.keys(u).length > 1);
                 if (patchList.length) await DB.driver.patchVideos(targetRoot, patchList);
             } else if (paths.length) {
                 await DB.driver.importAll(
@@ -725,28 +737,20 @@ async function handleDbActions(e) {
         store.set('pa:migrated_v1', true);
         await DB.driver.putSettings({ migratedLegacy: true });
         await refreshGlobalDBState();
+        closePlayer();
+        closeVideoModal();
+        S.root = '';
+        S.videos = [];
+        S.sections = [];
         S.bookmarks = [];
         S.playlistNotes = '';
         wasComplete = false;
-        S.videos.forEach(v => {
-            v.watched = false;
-            v.watchedAt = null;
-            v.lastPlayedAt = null;
-            v.pos = 0;
-            v.maxPos = 0;
-            v.notes = '';
-            v.starred = false;
-            v.customSpeed = null;
-            v.playCount = 0;
-            v.watchSeconds = 0;
-        });
         S.watched.clear();
         S.pos = {};
         S.wver++;
         S.vver++;
         if (dbModal.classList.contains('show')) $('#dbm-body').innerHTML = dbManagerHTML(true);
-        if (S.view === 'landing') renderLandingDB();
-        else renderAll();
+        showView('landing');
         toast('Database cleared');
     } else if (act === 'open-pl') {
         const id = btn.dataset.id;

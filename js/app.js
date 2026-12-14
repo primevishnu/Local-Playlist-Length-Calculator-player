@@ -6,8 +6,9 @@
 
 const folderInput = $('#folder-input');
 /** Opens the best folder picker supported by the browser (Chromium API on localhost, else hidden file input). */
-const openPicker = async () => {
+const openPicker = async (fromReconnect = false) => {
     if (S.view === 'loading') return;
+    if (!fromReconnect) S.pendingPlay = null;
     if (window.showDirectoryPicker && window.isSecureContext) {
         try {
             const dirHandle = await window.showDirectoryPicker({ mode: 'read' });
@@ -15,7 +16,10 @@ const openPicker = async () => {
             await analyze(res.files, res.root, res.handle, false, true);
             return;
         } catch (err) {
-            if (err && err.name === 'AbortError') return;
+            if (err && err.name === 'AbortError') {
+                S.pendingPlay = null;
+                return;
+            }
         }
     }
     folderInput.click();
@@ -29,17 +33,18 @@ folderInput.addEventListener('change', e => {
     folderInput.value = '';
     analyze(list, null);
 });
-$('#open-btn').addEventListener('click', openPicker);
-$('#drop-zone').addEventListener('click', openPicker);
+$('#open-btn').addEventListener('click', () => openPicker(false));
+$('#drop-zone').addEventListener('click', () => openPicker(false));
 $('#drop-zone').addEventListener('keydown', e => {
     if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
-        openPicker();
+        openPicker(false);
     }
 });
 $('#load-cancel').addEventListener('click', () => {
     S.abort = true;
     $('#load-title').textContent = 'Cancelling…';
+    if (typeof abortActiveProbes === 'function') abortActiveProbes();
 });
 $('#db-pill').addEventListener('click', () => {
     if (S.view === 'dashboard') showTab('tracker');
@@ -71,6 +76,7 @@ window.addEventListener('drop', async e => {
     dragDepth = 0;
     dragOverlay.classList.remove('show');
     if (S.view === 'loading') return;
+    S.pendingPlay = null; // a cancelled Reconnect dialog must not auto-play into an unrelated drop
     const { files, root } = await entriesFromDrop(e.dataTransfer);
     analyze(files, root);
 });
@@ -175,6 +181,50 @@ $('#recent').addEventListener('click', async e => {
         return;
     }
     await openCachedPlaylist(pid);
+});
+$('#recent').addEventListener('keydown', async e => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const card = e.target.closest('.recent-card');
+    if (!card || e.target.closest('button')) return;
+    e.preventDefault();
+    await openCachedPlaylist(card.dataset.id);
+});
+
+// Featured episode billboard, horizontal rail & dynamic card spotlight
+$('#featured-banner')?.addEventListener('click', e => {
+    const playBtn = e.target.closest('[data-feat-play]');
+    if (playBtn) {
+        openPlayer(+playBtn.dataset.featPlay);
+        return;
+    }
+    const detBtn = e.target.closest('[data-feat-details]');
+    if (detBtn) openVideoModal(+detBtn.dataset.featDetails);
+});
+
+$('#episode-rail-wrap')?.addEventListener('click', e => {
+    const navBtn = e.target.closest('[data-rail-dir]');
+    if (navBtn) {
+        const rail = $('#episode-rail');
+        if (rail) rail.scrollBy({ left: +navBtn.dataset.railDir * 540, behavior: 'smooth' });
+        return;
+    }
+    const card = e.target.closest('[data-ep-play]');
+    if (card) openPlayer(+card.dataset.epPlay);
+});
+$('#episode-rail-wrap')?.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const card = e.target.closest('[data-ep-play]');
+    if (!card) return;
+    e.preventDefault();
+    openPlayer(+card.dataset.epPlay);
+});
+
+document.addEventListener('pointermove', e => {
+    const card = e.target.closest?.('.speed-card');
+    if (!card) return;
+    const r = card.getBoundingClientRect();
+    card.style.setProperty('--mx', e.clientX - r.left + 'px');
+    card.style.setProperty('--my', e.clientY - r.top + 'px');
 });
 
 // Dashboard speed controls & progress card
@@ -572,6 +622,10 @@ $('#vm-body').addEventListener('click', async e => {
     if (e.target.id === 'vm-save-speed') {
         const raw = $('#vm-speed').value.trim();
         const sp = raw ? normalizeSpeed(raw) : null;
+        if (raw && sp == null) {
+            toast('Enter a valid speed between 0.25x and 16x', 'warn');
+            return;
+        }
         updateVideoProps(vmId, { customSpeed: sp });
         renderVideoModal();
         toast(
@@ -617,6 +671,9 @@ P.modal.addEventListener('click', e => {
     if (e.target === P.modal) closePlayer();
 });
 $('#pv-playpause').addEventListener('click', togglePlayPause);
+$('#pv-back10')?.addEventListener('click', () => seekBy(-10));
+$('#pv-fwd10')?.addEventListener('click', () => seekBy(10));
+$('#pv-cc')?.addEventListener('click', toggleSubtitles);
 $('#pv-prev').addEventListener('click', () => {
     if (P.id > 0) openPlayer(P.id - 1);
 });
@@ -634,6 +691,7 @@ $('#pv-reconnect-btn').addEventListener('click', () => {
 });
 $('#pv-autoplay').addEventListener('change', e => {
     S.autoplay = e.target.checked;
+    if (!S.autoplay) stopCountdown(); // turning autoplay off cancels a running "Up next"
     savePrefs();
     wakePlayerControls();
 });
@@ -663,7 +721,6 @@ pvSeek.addEventListener('pointerdown', () => {
     wakePlayerControls();
 });
 pvSeek.addEventListener('input', () => {
-    P.seeking = true;
     wakePlayerControls();
     const v = P.id != null ? S.videos[P.id] : null;
     const dur =
@@ -673,10 +730,27 @@ pvSeek.addEventListener('input', () => {
     if (!dur) return;
     const ratio = Math.min(1, Math.max(0, parseFloat(pvSeek.value) / 1000));
     const targetTime = ratio * dur;
-    syncPlayerTimeline(targetTime);
-    if (P.video.getAttribute('src')) P.video.currentTime = targetTime;
+    if (P.dragging) {
+        P.seeking = true;
+        syncPlayerTimeline(targetTime);
+        scrubVideoTo(targetTime, false);
+    } else {
+        // Keyboard step on focused range slider: commit directly without leaving P.seeking stuck
+        P.seeking = false;
+        syncPlayerTimeline(targetTime);
+        scrubVideoTo(targetTime, true);
+    }
 });
 pvSeek.addEventListener('change', () => {
+    const v = P.id != null ? S.videos[P.id] : null;
+    const dur =
+        Number.isFinite(P.video.duration) && P.video.duration > 0
+            ? P.video.duration
+            : v?.duration || 0;
+    if (dur) {
+        const ratio = Math.min(1, Math.max(0, parseFloat(pvSeek.value) / 1000));
+        scrubVideoTo(ratio * dur, true);
+    }
     P.seeking = false;
     P.dragging = false;
     syncPlayerTimeline();
@@ -724,6 +798,21 @@ pvVol.addEventListener('change', () => {
     saveVolumePrefs();
     wakePlayerControls();
 });
+$('.pv-vol-wrap')?.addEventListener(
+    'wheel',
+    e => {
+        e.preventDefault();
+        const delta = e.deltaY < 0 ? 0.05 : -0.05;
+        const next = clamp((P.video.muted ? 0 : P.video.volume) + delta, 0, 1);
+        P.video.volume = next;
+        P.video.muted = next === 0;
+        syncVolumeUI();
+        saveVolumePrefs();
+        flashHud(`Vol ${Math.round(next * 100)}%`);
+        wakePlayerControls();
+    },
+    { passive: false }
+);
 
 const pvPipBtn = $('#pv-pip');
 if (document.pictureInPictureEnabled && pvPipBtn) {
@@ -743,9 +832,9 @@ document.addEventListener('fullscreenchange', () => {
     wakePlayerControls();
 });
 
-P.box.addEventListener('pointermove', onPlayerPointerMove);
-P.box.addEventListener('pointerdown', () => wakePlayerControls());
-P.box.addEventListener('touchstart', () => wakePlayerControls(), { passive: true });
+P.modal.addEventListener('pointermove', onPlayerPointerMove);
+P.modal.addEventListener('pointerdown', () => wakePlayerControls());
+P.modal.addEventListener('touchstart', () => wakePlayerControls(), { passive: true });
 P.box.addEventListener('focusin', () => wakePlayerControls());
 P.box.addEventListener('focusout', () => {
     setTimeout(() => {
@@ -758,6 +847,7 @@ P.stage.addEventListener('pointerleave', () => {
 
 const releasePlayerDrag = () => {
     if (P.dragging || P.seeking) {
+        if (P.seeking && P.pendingScrubTarget != null) scrubVideoTo(P.pendingScrubTarget, true);
         P.dragging = false;
         P.seeking = false;
         wakePlayerControls();
@@ -813,6 +903,7 @@ $('#pv-pin-speed').addEventListener('click', () => {
 
 $('#pv-notes-btn').addEventListener('click', () => {
     const open = $('#pv-study').classList.toggle('show');
+    P.box.classList.toggle('has-study', open);
     if (open) {
         clearTimeout(P.idleTimer);
         setPlayerIdle(false);
@@ -834,6 +925,7 @@ async function addBookmarkAtNow() {
     S.bookmarks.push(bm);
     inp.value = '';
     $('#pv-study').classList.add('show');
+    P.box.classList.add('has-study');
     renderPlayerStudy();
     await refreshGlobalDBState();
     schedule('table', 'tracker', 'tabs');
@@ -842,6 +934,7 @@ async function addBookmarkAtNow() {
 
 $('#pv-bm-add').addEventListener('click', () => {
     $('#pv-study').classList.add('show');
+    P.box.classList.add('has-study');
     addBookmarkAtNow();
 });
 $('#pv-bm-save').addEventListener('click', addBookmarkAtNow);
@@ -874,17 +967,25 @@ $('#pv-bm-list').addEventListener('click', async e => {
         }
     }
 });
-$('#pv-notes').addEventListener(
-    'input',
-    debounce(e => {
-        if (P.id == null) return;
-        $('#pv-notes-status').textContent = 'Saving…';
-        updateVideoProps(P.id, { notes: e.target.value });
-        setTimeout(() => {
+let _pvNotesTimer = null;
+$('#pv-notes').addEventListener('input', e => {
+    if (P.id == null) return;
+    const targetId = P.id;
+    const textVal = e.target.value;
+    $('#pv-notes-status').textContent = 'Saving…';
+    clearTimeout(_pvNotesTimer);
+    const flush = () => {
+        clearTimeout(_pvNotesTimer);
+        _pvNotesTimer = null;
+        P.pendingNotesFlush = null;
+        if (S.videos[targetId]) {
+            updateVideoProps(targetId, { notes: textVal });
             if ($('#pv-notes-status')) $('#pv-notes-status').textContent = 'Saved to DB';
-        }, 250);
-    }, 300)
-);
+        }
+    };
+    P.pendingNotesFlush = flush;
+    _pvNotesTimer = setTimeout(flush, 280);
+});
 
 // Floating tooltip that follows mouseover on any element with a `data-tip="..."` attribute
 const tip = $('#tip');
@@ -942,16 +1043,21 @@ document.addEventListener('keydown', e => {
         videoModal.classList.contains('show') ||
         dbModal.classList.contains('show');
     if (k === 'o' && !anyModalOpen && P.id == null) {
-        openPicker();
+        openPicker(false);
         return;
     }
     if (S.view !== 'dashboard' || anyModalOpen) return;
     const inPlayer = P.id != null;
     const step = e.shiftKey ? 0.05 : 0.25;
     if (inPlayer) {
-        const interactive = ['INPUT', 'BUTTON', 'A', 'SELECT', 'TEXTAREA'].includes(tag);
+        const isSlider = tag === 'INPUT' && e.target.type === 'range';
         wakePlayerControls();
-        if (k === ' ' && !interactive) {
+        if (k === ' ') {
+            e.preventDefault();
+            togglePlayPause();
+            return;
+        }
+        if (k === 'k') {
             e.preventDefault();
             togglePlayPause();
             return;
@@ -961,21 +1067,44 @@ document.addEventListener('keydown', e => {
             toggleFullscreen();
             return;
         }
-        if (k === 'arrowright' && !interactive) {
+        if (k === 'c') {
             e.preventDefault();
-            P.video.currentTime = Math.min(
-                P.video.duration || 1e9,
-                (P.video.currentTime || 0) + 10
-            );
-            syncPlayerTimeline();
-            flashHud('+10s »');
+            toggleSubtitles();
             return;
         }
-        if (k === 'arrowleft' && !interactive) {
+        if (k === 'i') {
             e.preventDefault();
-            P.video.currentTime = Math.max(0, (P.video.currentTime || 0) - 10);
-            syncPlayerTimeline();
-            flashHud('« -10s');
+            toggleStats();
+            return;
+        }
+        if ((k === 'arrowright' && !isSlider) || k === 'l') {
+            e.preventDefault();
+            seekBy(10);
+            return;
+        }
+        if ((k === 'arrowleft' && !isSlider) || k === 'j') {
+            e.preventDefault();
+            seekBy(-10);
+            return;
+        }
+        if (k === 'arrowup' && !isSlider) {
+            e.preventDefault();
+            const next = clamp((P.video.muted ? 0 : P.video.volume) + 0.05, 0, 1);
+            P.video.volume = next;
+            P.video.muted = next === 0;
+            syncVolumeUI();
+            saveVolumePrefs();
+            flashHud(`Vol ${Math.round(next * 100)}%`);
+            return;
+        }
+        if (k === 'arrowdown' && !isSlider) {
+            e.preventDefault();
+            const next = clamp((P.video.muted ? 0 : P.video.volume) - 0.05, 0, 1);
+            P.video.volume = next;
+            P.video.muted = next === 0;
+            syncVolumeUI();
+            saveVolumePrefs();
+            flashHud(`Vol ${Math.round(next * 100)}%`);
             return;
         }
         if (k === 'n') {
@@ -1023,8 +1152,25 @@ document.addEventListener('keydown', e => {
     else if (k === 'c') $('#continue-btn').click();
 });
 
-// Flush resume timestamp and watch session to DB right before the browser tab closes
+// Flush pending notes, resume timestamp and watch session to DB right before tab hides or closes
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+        if (typeof P.pendingNotesFlush === 'function') {
+            P.pendingNotesFlush();
+            P.pendingNotesFlush = null;
+        }
+        flushVideoPatches();
+        savePos(true);
+        checkpointWatchSession();
+    }
+});
+window.addEventListener('pagehide', () => savePos(true, true));
 window.addEventListener('beforeunload', () => {
+    if (typeof P.pendingNotesFlush === 'function') {
+        P.pendingNotesFlush();
+        P.pendingNotesFlush = null;
+    }
+    flushVideoPatches();
     savePos(true, true);
     flushWatchSession(true);
 });
@@ -1044,6 +1190,8 @@ async function initApp() {
         if (st.mins >= 5) S.plan.mins = clamp(+st.mins, 5, 720);
         if (Array.isArray(st.days) && st.days.length === 7) S.plan.days = st.days;
         if (st.autoplay === false) S.autoplay = false;
+        // Captions are opt-in (C key); legacy 'subtitlesOn' was auto-saved as true, so it is ignored
+        S.subtitlesOn = st.captionsOn === true;
         S.allPlaylists = boot.playlists || [];
         S.sessions = boot.sessions || [];
         S.dbStats = boot.stats || null;

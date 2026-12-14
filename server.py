@@ -39,6 +39,29 @@ def now_ms() -> int:
     return int(time.time() * 1000)
 
 
+def _atomic(fn):
+    """
+    Runs a TrackerDB write under the lock and rolls back on ANY exception, so a request that fails
+    half-way (bad row in a batch, type error) never leaves partial writes on the shared connection
+    for the next request's commit() to persist.
+    """
+
+    def wrapper(self: "TrackerDB", *args: Any, **kwargs: Any) -> Any:
+        with self._lock:
+            try:
+                return fn(self, *args, **kwargs)
+            except BaseException:
+                try:
+                    self._conn.rollback()
+                except sqlite3.Error:
+                    pass
+                raise
+
+    wrapper.__name__ = fn.__name__
+    wrapper.__doc__ = fn.__doc__
+    return wrapper
+
+
 class TrackerDB:
     """
     Thread-safe SQLite repository storing all user data in a single `.db` file:
@@ -185,6 +208,7 @@ class TrackerDB:
                 out[row["key"]] = row["value"]
         return out
 
+    @_atomic
     def put_settings(self, updates: dict[str, Any]) -> dict[str, Any]:
         ts = now_ms()
         with self._lock:
@@ -230,6 +254,7 @@ class TrackerDB:
                         SUM(CASE WHEN starred = 1 THEN 1 ELSE 0 END) AS starred_count,
                         SUM(CASE WHEN custom_speed IS NOT NULL THEN 1 ELSE 0 END) AS custom_speed_count
                     FROM videos
+                    WHERE order_idx >= 0
                     GROUP BY playlist_id
                 ) v ON v.playlist_id = p.id
                 LEFT JOIN (
@@ -340,8 +365,10 @@ class TrackerDB:
             prow = self._conn.execute("SELECT * FROM playlists WHERE id = ?", (playlist_id,)).fetchone()
             if not prow:
                 return None
+            # order_idx < 0 marks a "detached" row: its file was missing at the last scan but it holds
+            # user progress, so it is kept (and restored if the file comes back) yet hidden from the UI.
             vrows = self._conn.execute(
-                "SELECT * FROM videos WHERE playlist_id = ? ORDER BY order_idx ASC",
+                "SELECT * FROM videos WHERE playlist_id = ? AND order_idx >= 0 ORDER BY order_idx ASC",
                 (playlist_id,),
             ).fetchall()
             brows = self._conn.execute(
@@ -376,6 +403,7 @@ class TrackerDB:
             "sessions": [self._session_row(r) for r in srows],
         }
 
+    @_atomic
     def upsert_playlist(self, payload: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(payload, dict):
             raise ValueError("Payload must be a JSON object")
@@ -558,16 +586,40 @@ class TrackerDB:
                     ),
                 )
 
-            # Prune removed files from current snapshot safely without hitting SQLite bind-variable limit
+            # Files missing from this scan: rows without user data are pruned; rows WITH progress, notes,
+            # stars or pinned speeds are detached (order_idx = -1) instead, so a renamed/moved/unreadable
+            # file never silently destroys the user's history and gets it back if it reappears.
             stale_paths = set(prev_map.keys()) - set(new_paths)
             if stale_paths:
-                self._conn.executemany(
-                    "DELETE FROM videos WHERE playlist_id = ? AND path = ?",
-                    [(pid, p) for p in stale_paths],
-                )
+
+                def has_user_data(r: sqlite3.Row) -> bool:
+                    return bool(
+                        r["watched"]
+                        or (r["notes"] or "").strip()
+                        or r["starred"]
+                        or r["custom_speed"] is not None
+                        or (r["pos"] or 0) > 0
+                        or (r["max_pos"] or 0) > 0
+                        or (r["play_count"] or 0) > 0
+                        or (r["watch_seconds"] or 0) > 0
+                    )
+
+                detach = [p for p in stale_paths if has_user_data(prev_map[p])]
+                drop = [p for p in stale_paths if not has_user_data(prev_map[p])]
+                if detach:
+                    self._conn.executemany(
+                        "UPDATE videos SET order_idx = -1, updated_at = ? WHERE playlist_id = ? AND path = ?",
+                        [(ts, pid, p) for p in detach],
+                    )
+                if drop:
+                    self._conn.executemany(
+                        "DELETE FROM videos WHERE playlist_id = ? AND path = ?",
+                        [(pid, p) for p in drop],
+                    )
             self._conn.commit()
         return self.get_playlist(pid) or {}
 
+    @_atomic
     def patch_playlist(self, payload: dict[str, Any]) -> dict[str, Any] | None:
         pid = str(payload.get("id") or "").strip()
         if not pid:
@@ -598,6 +650,7 @@ class TrackerDB:
                 return None
         return self.get_playlist(pid)
 
+    @_atomic
     def delete_playlist(self, playlist_id: str, include_sessions: bool = False) -> bool:
         with self._lock:
             cur = self._conn.execute("DELETE FROM playlists WHERE id = ?", (playlist_id,))
@@ -606,6 +659,7 @@ class TrackerDB:
             self._conn.commit()
             return cur.rowcount > 0
 
+    @_atomic
     def reset_playlist(self, playlist_id: str) -> None:
         ts = now_ms()
         with self._lock:
@@ -620,6 +674,7 @@ class TrackerDB:
             self._conn.execute("UPDATE playlists SET updated_at = ? WHERE id = ?", (ts, playlist_id))
             self._conn.commit()
 
+    @_atomic
     def patch_videos(self, playlist_id: str, updates: list[dict[str, Any]]) -> int:
         if not updates:
             return 0
@@ -678,11 +733,17 @@ class TrackerDB:
                     vals,
                 )
                 changed += cur.rowcount
-            if changed:
+            touch_playlist = any(
+                k in item
+                for item in updates
+                for k in ("watched", "customSpeed", "starred", "notes", "watchSecondsDelta")
+            )
+            if changed and touch_playlist:
                 self._conn.execute("UPDATE playlists SET updated_at = ? WHERE id = ?", (ts, playlist_id))
             self._conn.commit()
         return changed
 
+    @_atomic
     def add_bookmark(self, payload: dict[str, Any]) -> dict[str, Any]:
         pid = str(payload["playlistId"])
         vpath = str(payload["videoPath"])
@@ -701,12 +762,14 @@ class TrackerDB:
             row = self._conn.execute("SELECT * FROM bookmarks WHERE id = ?", (cur.lastrowid,)).fetchone()
         return self._bookmark_row(row)
 
+    @_atomic
     def delete_bookmark(self, bookmark_id: int) -> bool:
         with self._lock:
             cur = self._conn.execute("DELETE FROM bookmarks WHERE id = ?", (bookmark_id,))
             self._conn.commit()
             return cur.rowcount > 0
 
+    @_atomic
     def add_session(self, payload: dict[str, Any]) -> dict[str, Any]:
         pid = str(payload["playlistId"])
         vpath = str(payload["videoPath"])
@@ -761,6 +824,7 @@ class TrackerDB:
                 ).fetchall()
         return [self._session_row(r) for r in rows]
 
+    @_atomic
     def delete_session(self, session_id: int) -> bool:
         with self._lock:
             row = self._conn.execute(
@@ -1121,6 +1185,7 @@ class TrackerDB:
             self._conn.commit()
         return self.file_size()
 
+    @_atomic
     def clear_all(self) -> None:
         with self._lock:
             self._conn.executescript(
@@ -1138,8 +1203,13 @@ class TrackerDB:
 def make_handler(db: TrackerDB, index_path: Path):
     LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1", "[::1]"}
     MAX_JSON_BYTES = 64 * 1024 * 1024
-    STATIC_ASSET_RE = re.compile(r"^/(css|js)/([A-Za-z0-9][A-Za-z0-9._-]*)\.(css|js)$")
-    STATIC_MIME = {"css": "text/css; charset=utf-8", "js": "application/javascript; charset=utf-8"}
+    STATIC_ASSET_RE = re.compile(r"^/(css|js|svg|jpg)/([A-Za-z0-9][A-Za-z0-9._-]*)\.(css|js|svg|jpg)$")
+    STATIC_MIME = {
+        "css": "text/css; charset=utf-8",
+        "js": "application/javascript; charset=utf-8",
+        "svg": "image/svg+xml",
+        "jpg": "image/jpeg",
+    }
     static_root = index_path.parent.resolve()
 
     def _host_only(val: str) -> str:
@@ -1166,18 +1236,28 @@ def make_handler(db: TrackerDB, index_path: Path):
                 self._send_json(HTTPStatus.FORBIDDEN, {"error": "Forbidden host"})
                 return False
             if mutating:
+                own_port = self.server.server_address[1]
                 for hdr in ("Origin", "Referer"):
                     raw = self.headers.get(hdr)
                     if raw:
                         parsed = urllib.parse.urlparse(raw)
-                        if (parsed.hostname or "").lower() not in {"127.0.0.1", "localhost", "::1"}:
+                        try:
+                            port = parsed.port or (443 if parsed.scheme == "https" else 80)
+                        except ValueError:
+                            port = -1
+                        # Same host is not enough: another app on localhost:3000 must not write here
+                        if (
+                            parsed.scheme != "http"
+                            or (parsed.hostname or "").lower() not in {"127.0.0.1", "localhost", "::1"}
+                            or port != own_port
+                        ):
                             self._send_json(HTTPStatus.FORBIDDEN, {"error": f"Cross-origin {hdr} blocked"})
                             return False
                 raw_cl = (self.headers.get("Content-Length") or "0").strip()
                 length = int(raw_cl) if raw_cl.isdigit() else 0
-                ctype = (self.headers.get("Content-Type") or "").lower()
+                ctype = (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
                 xrw = self.headers.get("X-Requested-With") or ""
-                if length > 0 and "application/json" not in ctype and xrw != "PlaylistAnalyzer":
+                if length > 0 and ctype != "application/json" and xrw != "PlaylistAnalyzer":
                     self._send_json(
                         HTTPStatus.UNSUPPORTED_MEDIA_TYPE,
                         {"error": "JSON Content-Type required"},
@@ -1187,8 +1267,15 @@ def make_handler(db: TrackerDB, index_path: Path):
 
         def _send_json(self, code: int, obj: Any) -> None:
             body = json.dumps(obj, separators=(",", ":")).encode("utf-8")
+            # Error replies may leave the request body unread; closing the connection stops that body
+            # from being parsed as a smuggled second request (e.g. POST /api/db/clear).
+            closing = int(code) >= 400
+            if closing:
+                self.close_connection = True
             try:
                 self.send_response(code)
+                if closing:
+                    self.send_header("Connection", "close")
                 self.send_header("Content-Type", "application/json; charset=utf-8")
                 self.send_header("Content-Length", str(len(body)))
                 self.send_header("Cache-Control", "no-store")
@@ -1248,7 +1335,7 @@ def make_handler(db: TrackerDB, index_path: Path):
                     (asset_match := STATIC_ASSET_RE.match(path))
                     and asset_match.group(1) == asset_match.group(3)
                 ):
-                    # Serve ONLY allowlisted .css and .js assets from css/ or js/ next to index.html;
+                    # Serve only static assets in their matching folder next to index.html;
                     # resolves paths first so trick URLs like /css/../server.py are rejected safely.
                     folder, stem, ext = asset_match.groups()
                     asset = (static_root / folder / f"{stem}.{ext}").resolve()

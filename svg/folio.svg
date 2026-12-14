@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 440">
+  <defs>
+    <pattern id="hatch" width="5" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(34)">
+      <path d="M1 0v6" stroke="#f4eedc" stroke-width="1.4"/>
+    </pattern>
+    <pattern id="ripple" width="96" height="14" patternUnits="userSpaceOnUse">
+      <path d="M0 2h68m9 0h19M0 7h28m7 0h44m-66 5h49m7 0h15" stroke="#356354" fill="none"/>
+    </pattern>
+    <pattern id="pines" width="35" height="50" patternUnits="userSpaceOnUse">
+      <path fill="#24554a" d="M0 50V35l3-22 4 20 4-16 2 8 5-25 5 34 7-23 5 22v17Z"/>
+    </pattern>
+    <clipPath id="print"><path d="M30 436V206C30 88 168 8 360 8s330 80 330 198v230Z"/></clipPath>
+    <path id="gull" d="M0 0q13-2 19 6Q28-4 44 0 29 1 19 11 10 2 0 0"/>
+    <path id="hill" d="M-10 50Q130 124 191 216T393 320H0ZM730 98Q645 137 620 185T471 302l-81 19h340Z"/>
+    <path id="tree" d="M0 0 2 14l3-2-2 5 3 8 6 10-7-3 4 11 8 10-12-4 16 24-14-4 19 25-23-6 1 32h-7V88l-24 8 15-18-6 2L-7 63l-12 5 14-22-11 5L-5 29l-6 4 8-17Z"/>
+  </defs>
+  <g clip-path="url(#print)">
+    <path fill="#eae3cc" d="M0 0h720v440H0z"/>
+    <circle cx="443" cy="155" r="103" fill="#da6848"/>
+    <path fill="#f8f5e7" d="M242 124q12-6 37-4 5-14 28-10 25-23 47 0 15-2 23 7l47 5Zm233 40 39-6q13-10 27-7 17-22 39-7 17-3 28 9l59 10Z"/>
+    <path fill="#93aba0" d="m0 157 115-2 59 33 82-32 42 24 21 2 37 24 65-12 22 7 128-26 110-15 39 50v110H0Z"/>
+    <path fill="#39695e" d="m-8 270 157-11 66-16 79-48 43-50 10-2 11 3 10-2 30 34 18 9 38 27 94 38 180 18v59H-8Z"/>
+    <path fill="#f8f5e7" d="m258 216 44-32 35-39 10-2 11 3 10-2 30 34 18 9 38 27-47-21-23-16 26 31-50-40 15 27-22-17-6-15-15 31 4-22-31 37 17-32Z"/>
+    <path fill="url(#hatch)" d="M347 161q-24 68-136 118l-98-27 142-33 70-41Z"/>
+    <path fill="#d4d5b9" d="M0 253h720v187H0Z"/>
+    <path fill="url(#ripple)" d="M0 254h720v186H0Z" opacity=".73"/>
+    <use href="#hill" fill="#528173"/><use href="#hill" fill="url(#hatch)" opacity=".8"/>
+    <path fill="#24554a" d="m0 174 64 17 84 60 25 11 38 40 75 25 39 5H0Zm720 3-123 58-49 29-22 25-79 33 273 3Z"/>
+    <path fill="url(#pines)" d="M0 150h76v51h62v49h31v43h42v22h46v20H0Zm720 0h-41v50h-77v50h-47v17h-30v35h-32v17h227Z"/>
+    <g fill="#143e36">
+      <use href="#gull" transform="translate(202 104) rotate(-15) scale(.72)"/>
+      <use href="#gull" transform="translate(251 72) rotate(6) scale(.42)"/>
+      <use href="#gull" transform="translate(275 88) rotate(12) scale(.5)"/>
+      <path d="M367 348h69l-12 10h-42Zm39-67 2 64h-3Zm-5 7q-9 32-37 55h37Z"/>
+      <path d="m411 298 25 45h-25Z" fill="#cf563d"/>
+      <path d="M0 274q89 0 138 48t126 59l73 15-166 2 191 54H0ZM720 259q-54 27-95 62t-148 54l120 6-168 32-55 36h346Z"/>
+      <use href="#tree" transform="translate(626 132) scale(2.2)"/><use href="#tree" transform="translate(684 65) scale(3)"/>
+      <use href="#tree" transform="translate(573 229) scale(1.3)"/><use href="#tree" transform="translate(538 275) scale(.89)"/>
+      <use href="#tree" transform="translate(68 67) scale(2.55)"/><use href="#tree" transform="translate(116 187) scale(1.63)"/>
+      <use href="#tree" transform="translate(153 218) scale(1.52)"/><use href="#tree" transform="translate(197 283) scale(.85)"/>
+    </g>
+  </g>
+  <path d="M20 436V206C20 82 163 0 360 0s340 82 340 206v230M0 436h720" fill="none" stroke="#24554a" stroke-width="2"/>
+</svg>

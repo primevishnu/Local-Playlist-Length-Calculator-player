@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 370">
+  <!-- Fine drafting lines centered on the gap between the fingertips. -->
+  <defs>
+    <g id="divisions">
+      <path d="M0-158v17M0-158v6" transform="rotate(15)"/>
+      <path d="M0-158v9" transform="rotate(30)"/>
+      <path d="M0-158v30" transform="rotate(45)"/>
+      <path d="M0-158v9" transform="rotate(60)"/>
+      <path d="M0-158v17" transform="rotate(75)"/>
+      <path d="M0-158v32"/>
+    </g>
+  </defs>
+  <g transform="translate(286 175)" stroke="#623b1c" stroke-width=".8" fill="none" opacity=".53">
+    <circle r="158"/><circle r="151"/><circle r="146" stroke-dasharray="1 5"/>
+    <circle r="112"/><circle r="80" stroke-dasharray="4 3"/>
+    <path d="M-184 0h368M0-173v365M-132-132l264 264m0-264-264 264" stroke-width=".5"/>
+    <path d="M0-158 158 0 0 158-158 0Zm-112 46h224v224h-224Z" stroke-width=".6"/>
+    <use href="#divisions"/><use href="#divisions" transform="rotate(90)"/>
+    <use href="#divisions" transform="rotate(180)"/><use href="#divisions" transform="rotate(270)"/>
+    <circle cy="-158" r="3"/><circle cx="158" r="3"/><circle cy="158" r="3"/><circle cx="-158" r="3"/>
+    <g transform="translate(197 117)" stroke-width=".65">
+      <circle r="38"/><circle r="29"/><circle cx="24" r="38"/>
+      <path d="M-65 0h158M0-57V53m24-105V53M-36 12 62-12"/>
+    </g>
+  </g>
+</svg>

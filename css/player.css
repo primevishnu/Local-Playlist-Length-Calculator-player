@@ -1,8 +1,8 @@
 /* ==========================================================================
-   Modals, Auto-Hiding Video Player Overlay, Toasts, Tooltip & Breakpoints
-   The player bars (.player-head and .player-foot) sit as overlays inside
-   .player-stage so fading them out after inactivity (.player.is-idle) hides
-   them smoothly without resizing or shifting the video frame underneath.
+   Cinema Theater Player Overlay, Spinner, Skip HUD, Modals, Toasts & Breakpoints
+   Hardware-composited overlay bars (.player-head and .player-foot) sit inside
+   .player-stage so fading them out (.player.is-idle) never repaints or shifts
+   the video frame underneath.
    ========================================================================== */
 
 .modal {
@@ -12,64 +12,181 @@
     display: none;
     place-items: center;
     overflow-y: auto;
-    padding: 16px;
-    background: rgba(3, 7, 18, 0.72);
-    backdrop-filter: blur(6px);
+    padding: 14px;
+    background: rgba(15, 23, 42, 0.56);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+}
+#player-modal {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: #0b0f19;
+}
+/* Theater mode: the dashboard behind the player is fully covered, so stop painting it.
+   Its sticky bars use backdrop-filter blur, which the GPU would otherwise redo every video frame. */
+body.player-open .topbar,
+body.player-open main {
+    visibility: hidden;
 }
 .modal.show {
     display: grid;
     animation: fadeIn 0.2s;
 }
 
-/* Player overlay & auto-hide idle transition */
+/* Player theater shell & auto-hide idle transition */
 .player {
-    width: min(1120px, 100%);
+    width: min(1240px, calc(100vw - 28px));
     max-height: 94vh;
     display: flex;
     flex-direction: column;
-    overflow-x: hidden;
-    overflow-y: auto;
-    border-radius: 20px;
-    background: #0b1120;
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    overflow: hidden;
+    /* Square theater shell: rounded corners + overflow clip would mask the <video> and can stop
+       Chrome promoting it to a hardware overlay plane. No scale animation on the video's ancestors. */
+    border-radius: 0;
+    background: var(--surface);
+    border: 0;
     box-shadow: var(--shadow-lg);
-    animation: pop 0.25s var(--ease);
 }
-.player:fullscreen {
-    width: 100vw;
-    height: 100vh;
-    max-height: 100vh;
+.player:fullscreen,
+.player:-webkit-full-screen {
+    width: 100vw !important;
+    height: 100vh !important;
+    max-width: none !important;
+    max-height: none !important;
     border-radius: 0;
     border: 0;
     background: #000;
+    overflow: hidden;
 }
 .player-stage {
     position: relative;
     background: #000;
     flex: 1 1 auto;
-    min-height: 360px;
-    display: grid;
-    place-items: center;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    max-height: 78vh;
+    min-height: 320px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     overflow: hidden;
 }
-.player:fullscreen .player-stage {
-    height: 100%;
+.player.has-study .player-stage {
+    max-height: calc(94vh - 215px);
 }
-.player video {
+.player:fullscreen .player-stage,
+.player:-webkit-full-screen .player-stage {
+    flex: 1 1 0%;
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    min-height: 0;
+    aspect-ratio: auto;
+}
+.player video#pv {
     display: block;
     width: 100%;
-    max-height: 76vh;
-    min-height: 240px;
+    height: 100%;
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
     background: #000;
     cursor: pointer;
 }
-.player:fullscreen video {
-    max-height: 100vh;
+.player:fullscreen video#pv,
+.player:-webkit-full-screen video#pv {
+    width: 100%;
     height: 100%;
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
 }
+#player-modal.is-ptr-idle,
+#player-modal.is-ptr-idle *,
+.player.is-ptr-idle,
+.player.is-ptr-idle *,
 .player.is-idle .player-stage,
-.player.is-idle video {
-    cursor: none;
+.player.is-idle .player-stage * {
+    cursor: none !important;
+}
+
+/* Buffering spinner */
+.pv-spinner {
+    position: absolute;
+    z-index: 7;
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    border: 3.5px solid rgba(255, 255, 255, 0.14);
+    border-top-color: var(--accent);
+    pointer-events: none;
+    opacity: 0;
+    transform: scale(0.85);
+    transition: opacity 0.18s, transform 0.18s;
+}
+.pv-spinner.show {
+    opacity: 1;
+    transform: scale(1);
+    animation: spin360 0.75s linear infinite;
+}
+
+/* Playback stats overlay (I key) */
+.pv-stats {
+    position: absolute;
+    top: 66px;
+    left: 18px;
+    z-index: 7;
+    display: none;
+    grid-template-columns: auto 1fr;
+    gap: 3px 12px;
+    max-width: min(460px, calc(100% - 36px));
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: rgba(8, 10, 16, 0.86);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    color: #e2e8f0;
+    font-family: var(--mono);
+    font-size: 0.74rem;
+    line-height: 1.45;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+}
+.pv-stats.show {
+    display: grid;
+}
+.pv-stats b {
+    color: #94a3b8;
+    font-weight: 700;
+}
+
+/* Netflix-style ±10s skip HUD */
+.pv-skip-hud {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    z-index: 7;
+    padding: 12px 22px;
+    border-radius: 999px;
+    background: rgba(12, 12, 16, 0.82);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    color: #fff;
+    font-weight: 800;
+    font-size: 1.15rem;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.85);
+    transition: opacity 0.2s, transform 0.2s var(--ease);
+}
+.pv-skip-hud.back {
+    left: 24%;
+}
+.pv-skip-hud.fwd {
+    left: 76%;
+}
+.pv-skip-hud.show {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
 }
 
 .player-head {
@@ -81,11 +198,11 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 12px 16px 28px;
+    padding: 14px 18px 34px;
     background: linear-gradient(
         180deg,
-        rgba(2, 6, 23, 0.88) 0%,
-        rgba(2, 6, 23, 0.45) 65%,
+        rgba(0, 0, 0, 0.9) 0%,
+        rgba(0, 0, 0, 0.5) 62%,
         transparent 100%
     );
     color: #f8fafc;
@@ -98,11 +215,12 @@
     flex: 1;
 }
 .player-title {
-    font-weight: 700;
+    font-weight: 800;
+    font-size: 1.05rem;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
 }
 .player-sub {
     font-size: 0.8rem;
@@ -112,15 +230,15 @@
 
 .pv-hud {
     position: absolute;
-    top: 64px;
-    right: 16px;
+    top: 66px;
+    right: 18px;
     z-index: 7;
-    padding: 6px 12px;
+    padding: 7px 14px;
     border-radius: 10px;
-    background: rgba(15, 23, 42, 0.85);
+    background: rgba(12, 12, 16, 0.88);
     color: #fff;
     font-weight: 800;
-    font-size: 1.05rem;
+    font-size: 1.02rem;
     font-variant-numeric: tabular-nums;
     pointer-events: none;
     opacity: 0;
@@ -128,7 +246,8 @@
     transition:
         opacity 0.2s,
         transform 0.2s;
-    border: 1px solid rgba(255, 255, 255, 0.16);
+    border: 1px solid rgba(var(--tint), 0.45);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
 }
 .pv-hud.show {
     opacity: 1;
@@ -144,7 +263,7 @@
     padding: 24px;
     text-align: center;
     color: #fff;
-    background: rgba(0, 0, 0, 0.84);
+    background: radial-gradient(circle at 50% 45%, rgba(var(--tint), 0.14), rgba(0, 0, 0, 0.9) 70%);
     z-index: 8;
 }
 .player-err.show,
@@ -153,8 +272,8 @@
     animation: fadeIn 0.25s;
 }
 .player-err > div > svg.i {
-    width: 40px;
-    height: 40px;
+    width: 42px;
+    height: 42px;
     color: #fbbf24;
     margin-bottom: 8px;
 }
@@ -164,16 +283,17 @@
     color: #d1d5db;
 }
 .un-label {
-    font-size: 0.85rem;
-    color: #cbd5e1;
+    font-size: 0.82rem;
+    font-weight: 800;
+    color: #ff6b78;
     text-transform: uppercase;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.12em;
 }
 .un-title {
-    font-size: 1.25rem;
-    font-weight: 700;
-    margin: 8px 0 18px;
-    max-width: 600px;
+    font-size: 1.35rem;
+    font-weight: 800;
+    margin: 8px 0 20px;
+    max-width: 620px;
 }
 .un-btns {
     display: flex;
@@ -189,12 +309,12 @@
     z-index: 6;
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding: 30px 16px 12px;
+    gap: 9px;
+    padding: 36px 18px 14px;
     background: linear-gradient(
         0deg,
-        rgba(2, 6, 23, 0.92) 0%,
-        rgba(2, 6, 23, 0.72) 70%,
+        rgba(0, 0, 0, 0.94) 0%,
+        rgba(0, 0, 0, 0.72) 68%,
         transparent 100%
     );
     color: #f8fafc;
@@ -219,8 +339,8 @@
 .player-foot .btn:not(.primary):not(.good),
 .player-err .btn:not(.primary),
 .upnext-ov .btn:not(.primary) {
-    background: rgba(15, 23, 42, 0.62);
-    border-color: rgba(255, 255, 255, 0.18);
+    background: rgba(20, 20, 28, 0.72);
+    border-color: rgba(255, 255, 255, 0.2);
     color: #f8fafc;
 }
 .player-head .icon-btn:hover,
@@ -230,29 +350,29 @@
 .player-err .btn:not(.primary):hover,
 .upnext-ov .btn:not(.primary):hover {
     border-color: var(--accent);
-    background: rgba(37, 99, 235, 0.32);
+    background: rgba(var(--tint), 0.35);
     color: #fff;
 }
 .player-head .btn.good,
 .player-foot .btn.good {
-    background: rgba(21, 128, 61, 0.88);
-    color: #fff;
-    border-color: rgba(74, 222, 128, 0.4);
+    background: rgba(70, 211, 105, 0.2);
+    color: #8ce8a4;
+    border-color: rgba(70, 211, 105, 0.5);
 }
 .player-foot .chip {
     background: rgba(255, 255, 255, 0.1);
-    border-color: rgba(255, 255, 255, 0.16);
+    border-color: rgba(255, 255, 255, 0.18);
     color: #f1f5f9;
 }
 .player-foot .chip:hover {
     border-color: var(--accent);
     color: #fff;
-    background: rgba(37, 99, 235, 0.35);
+    background: rgba(var(--tint), 0.42);
 }
 .player-foot .chip.on {
     background: var(--accent);
     border-color: var(--accent);
-    color: #fff;
+    color: var(--accent-ink);
 }
 .player-foot .switch {
     color: #e2e8f0;
@@ -271,6 +391,23 @@
     width: 100%;
     height: 18px;
 }
+.pv-buf {
+    position: absolute;
+    left: 0;
+    top: 50%;
+    height: 5px;
+    width: 100%;
+    transform: translateY(-50%) scaleX(0);
+    transform-origin: left center;
+    border-radius: 99px;
+    background: rgba(255, 255, 255, 0.26);
+    pointer-events: none;
+    z-index: 1;
+    transition: height 0.15s;
+}
+.pv-seek-wrap:hover .pv-buf {
+    height: 7px;
+}
 .pv-seek-wrap input[type='range'] {
     position: relative;
     z-index: 2;
@@ -278,7 +415,7 @@
     background: linear-gradient(
         90deg,
         var(--accent) 0 var(--fill, 0%),
-        rgba(255, 255, 255, 0.28) var(--fill, 0%) 100%
+        rgba(255, 255, 255, 0.2) var(--fill, 0%) 100%
     );
     transition: height 0.15s;
 }
@@ -308,23 +445,23 @@
     margin-left: -1.5px;
     border-radius: 2px;
     background: #fbbf24;
-    box-shadow: 0 0 4px rgba(0, 0, 0, 0.7);
+    box-shadow: 0 0 4px rgba(0, 0, 0, 0.8);
 }
 .pv-seek-tip {
     position: absolute;
     bottom: 22px;
     transform: translateX(-50%);
-    padding: 2px 7px;
+    padding: 3px 8px;
     border-radius: 6px;
-    background: rgba(15, 23, 42, 0.92);
+    background: rgba(12, 12, 16, 0.94);
     color: #fff;
     font-family: var(--mono);
-    font-size: 0.74rem;
+    font-size: 0.75rem;
     font-weight: 700;
     pointer-events: none;
     opacity: 0;
     transition: opacity 0.12s;
-    border: 1px solid rgba(255, 255, 255, 0.15);
+    border: 1px solid rgba(255, 255, 255, 0.18);
     white-space: nowrap;
     z-index: 4;
 }
@@ -344,12 +481,12 @@
     gap: 6px;
 }
 .pv-vol-wrap input[type='range'] {
-    width: 64px;
+    width: 66px;
     height: 4px;
     background: linear-gradient(
         90deg,
         #f8fafc 0 var(--fill, 100%),
-        rgba(255, 255, 255, 0.28) var(--fill, 100%) 100%
+        rgba(255, 255, 255, 0.24) var(--fill, 100%) 100%
     );
 }
 .pv-vol-wrap input[type='range']::-webkit-slider-thumb {
@@ -370,8 +507,8 @@
     gap: 6px;
     flex-wrap: wrap;
     padding: 4px 8px;
-    border-radius: 12px;
-    background: rgba(15, 23, 42, 0.62);
+    border-radius: 10px;
+    background: rgba(20, 20, 28, 0.72);
     border: 1px solid rgba(255, 255, 255, 0.16);
     flex: 1;
     min-width: 220px;
@@ -391,12 +528,12 @@
     padding: 3px 6px;
     border-radius: 7px;
     border: 1px solid rgba(255, 255, 255, 0.22);
-    background: rgba(2, 6, 23, 0.65);
+    background: rgba(6, 6, 10, 0.75);
     text-align: center;
     font-weight: 800;
     font-size: 0.85rem;
     font-variant-numeric: tabular-nums;
-    color: #93c5fd;
+    color: #ff6b78;
     -moz-appearance: textfield;
 }
 .pv-speed-num::-webkit-outer-spin-button,
@@ -411,13 +548,14 @@
 }
 .pv-study {
     display: none;
-    padding: 12px 16px;
-    border-top: 1px solid var(--border);
+    padding: 12px 18px;
+    border-top: 1px solid var(--border-hi);
     background: var(--surface);
     color: var(--text);
     overflow: auto;
-    max-height: 210px;
-    flex: none;
+    height: 210px;
+    max-height: 34vh;
+    flex: 0 0 auto;
 }
 .pv-study.show {
     display: block;
@@ -425,7 +563,7 @@
 .pv-study-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 12px;
+    gap: 14px;
 }
 .upnext-line {
     font-size: 0.8rem;
@@ -445,7 +583,8 @@
     padding: 22px;
     border-radius: 18px;
     background: var(--surface);
-    border: 1px solid var(--border);
+    color: var(--text);
+    border: 1px solid var(--border-hi);
     box-shadow: var(--shadow-lg);
     animation: pop 0.2s var(--ease);
 }
@@ -486,20 +625,23 @@
     max-width: 360px;
     padding: 10px 14px;
     border-radius: 10px;
-    background: var(--text);
-    color: var(--bg);
-    font-size: 0.88rem;
+    background: #0f172a;
+    color: #ffffff;
+    border: 1px solid rgba(15, 23, 42, 0.15);
+    font-size: 0.87rem;
     font-weight: 600;
     box-shadow: var(--shadow-lg);
-    animation: toastIn 0.3s var(--ease);
+    animation: toastIn 0.28s var(--ease);
 }
 .toast.good {
     background: var(--good);
-    color: #ffffff;
+    border-color: transparent;
+    color: var(--status-ink, #fff);
 }
 .toast.warn {
     background: var(--warn);
-    color: #ffffff;
+    border-color: transparent;
+    color: var(--status-ink, #fff);
 }
 .toast.out {
     animation: toastOut 0.25s forwards;
@@ -508,11 +650,13 @@
     position: fixed;
     z-index: 400;
     max-width: 300px;
-    padding: 6px 9px;
-    border-radius: 7px;
+    padding: 6px 10px;
+    border-radius: 8px;
     pointer-events: none;
-    background: var(--text);
-    color: var(--bg);
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border-hi);
+    box-shadow: var(--shadow-lg);
     font-size: 0.78rem;
     line-height: 1.4;
     white-space: pre-line;
@@ -586,11 +730,7 @@
         max-width: 45vw;
     }
     .drop {
-        padding: 48px 20px;
-    }
-    .speed-val {
-        min-width: 70px;
-        font-size: 1.1rem;
+        padding: 46px 20px;
     }
     .speedbar {
         position: relative;

@@ -8,6 +8,24 @@ Everything stays strictly on your machine — no video files are ever uploaded o
 
 ## Features
 
+### Appearance
+
+Choose a design on the welcome screen or open **Appearance** in the header. On narrow screens, use the palette icon. Select a preview or use the arrow keys to compare designs. Press Escape to close the picker. Changes apply immediately and the browser remembers your choice for that address. Opening the HTML file directly and using the local server have separate preferences.
+
+| Design | Style |
+| --- | --- |
+| Leonardo (default) | A rotating 3D carousel and an offline gallery of 17 works and studies |
+| Sistine | Burgundy, gilded frames, Renaissance lettering and a fresco detail |
+| Orbit | Midnight blue with a sun, a crescent moon and constellations |
+| Afterglow | A cinematic sunset over a mountain lake |
+| Folio | An illustrated landscape, warm paper and serif headings |
+| Signal | A compact dark dashboard with a luminous waveform |
+| Pearl | The original light palette and crimson controls |
+
+All artwork ships with the app. In Leonardo, drag or swipe the carousel, select a side panel or use the arrow keys to browse. Select the center painting or its title to open the full gallery. The gallery also opens from **Gallery** in the dashboard header. It shares the current artwork and six-second interval with the carousel. Use the pause button to hold a work, and Escape to close the gallery. The [artwork credits](ARTWORK.md) link to the sources for both Renaissance designs.
+
+Use **Appearance → Motion** to switch off the slideshow and decorative motion across all themes. The initial setting follows your device’s reduced-motion preference. Playback suspends background animations and the carousel timer.
+
 ### 1. Playlist Duration & Custom Playback Speeds
 * **Instant local folder scanning**: Open or drag-and-drop any video folder (including nested course subfolders). Supports `.mp4`, `.m4v`, `.webm`, `.mkv`, `.avi`, `.mov`, `.wmv`, `.flv`, `.mpg`, `.mpeg`, `.ts`, `.m2ts`, `.3gp`, and `.ogv`.
 * **yt-dlp metadata support**: Automatically picks up `.info.json` sidecar files for cleaner titles, channel names, upload dates, and durations (even if a browser cannot natively decode a file).
@@ -99,12 +117,20 @@ Playlist Analyzer Tool/
 ├── Launch Analyzer.bat   # Windows launcher (starts SQLite server or falls back to HTML)
 ├── server.py             # Python stdlib HTTP server, static asset router & SQLite repository
 ├── README.md
+├── svg/                  # Local illustrations, drafting lines and ornament
+├── jpg/                  # Local reproductions for Leonardo and Sistine
 ├── css/
 │   ├── tokens.css        # CSS custom properties, reset, base controls & keyframe animations
 │   ├── layout.css        # Header, landing dropzone, loading view, speedbar & dashboard hero
 │   ├── views.css         # Videos table, Tracker & DB tab, Study Planner & Stats charts
-│   └── player.css        # Auto-hiding cinema overlay player, modals, toasts & breakpoints
+│   ├── player.css        # Auto-hiding cinema overlay player, modals, toasts & breakpoints
+│   ├── appearance.css    # Theme palettes, picker and responsive layouts
+│   ├── leonardo.css      # Leonardo notebook and artwork gallery
+│   └── motion.css        # Animated theme scenes and interactions
 └── js/
+    ├── appearance.js     # Applies the saved theme before first paint and connects both pickers
+    ├── leonardo.js       # Offline artwork gallery and keyboard controls
+    ├── motion.js         # Pointer response and offscreen animation controls
     ├── utils.js          # DOM helpers, constants, formatters, streaks, CSV & clipboard tools
     ├── db.js             # HandleStore, SqliteDriver (REST API) & IdbDriver (IndexedDB fallback)
     ├── state.js          # App state S, render scheduler, speed studio & video mutations
@@ -118,4 +144,4 @@ Playlist Analyzer Tool/
 ### Security & Localhost Isolation (`server.py`)
 * Binds strictly to `127.0.0.1` (`localhost` / `::1` host verification).
 * Requires the `X-Requested-With: PlaylistAnalyzer` custom header and `application/json` content-type validation on API write requests.
-* Static `GET` serving is restricted via allowlist to `/`, `/index.html`, `/css/*.css`, and `/js/*.js` with resolved-path containment checks — source code, `.git`, and `.db` files cannot be fetched via static routes.
+* Static `GET` serving is restricted to `/`, `/index.html`, `/css/*.css`, `/js/*.js`, `/svg/*.svg` and `/jpg/*.jpg` with resolved-path containment checks.

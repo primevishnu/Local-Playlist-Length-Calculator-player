@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 500">
+  <defs>
+    <radialGradient id="sky" cx=".68" cy=".58" r=".65">
+      <stop stop-color="#294477"/><stop offset=".47" stop-color="#172d5c"/><stop offset="1" stop-color="#0b142d"/>
+    </radialGradient>
+    <radialGradient id="aura">
+      <stop stop-color="#fff9ac"/><stop offset=".42" stop-color="#ffad53" stop-opacity=".68"/>
+      <stop offset=".64" stop-color="#fc9252" stop-opacity=".2"/><stop offset="1" stop-color="#fc8057" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="halo">
+      <stop stop-color="#b2f3ff" stop-opacity=".82"/><stop offset=".59" stop-color="#7aafff" stop-opacity=".2"/>
+      <stop offset="1" stop-color="#5985fe" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="sun" x1=".25" x2=".72" y2="1">
+      <stop stop-color="#fffbd3"/><stop offset=".45" stop-color="#ffdf83"/><stop offset="1" stop-color="#ff9f57"/>
+    </linearGradient>
+    <linearGradient id="moon" x2=".6" y2="1">
+      <stop stop-color="#f8fcff"/><stop offset=".62" stop-color="#d6edff"/><stop offset="1" stop-color="#87b7ff"/>
+    </linearGradient>
+    <linearGradient id="planet" x1=".6" y1="0" x2=".59" y2=".13">
+      <stop stop-color="#6caeee"/><stop offset=".08" stop-color="#3560a4"/>
+      <stop offset=".42" stop-color="#132a57"/><stop offset="1" stop-color="#0b152e"/>
+    </linearGradient>
+    <path id="star" d="M0-13Q1-1 10 0 1 1 0 13-1 1-10 0-1-1 0-13Z"/>
+    <pattern id="dust" patternUnits="userSpaceOnUse" width="187" height="143">
+      <g fill="#d1e5ff">
+        <circle cx="16" cy="12" r=".7"/><circle cx="86" cy="44" r=".8"/><circle cx="29" cy="47" r="1"/>
+        <circle cx="117" cy="115" r="1.5"/><circle cx="55" cy="50" r=".7"/><circle cx="143" cy="57" r=".8"/>
+        <circle cx="177" cy="120" r=".9"/><circle cx="48" cy="78" r="1.3"/><circle cx="69" cy="123" r=".7"/>
+        <circle cx="104" cy="12" r="1.2"/><circle cx="162" cy="29" r=".9"/><circle cx="35" cy="111" r=".9"/>
+        <circle cx="176" cy="88" r=".7"/><circle cx="103" cy="73" r=".65"/><circle cx="6" cy="72" r=".75"/>
+      </g>
+    </pattern>
+    <g id="rays">
+      <path d="M0-98v-51m0 58v-4M10-97l2-21m8 23 8-39m2 41 7-20m3 25 13-28m-3 32 22-35"/>
+      <path d="M0-99v-56" transform="rotate(36)"/>
+    </g>
+    <g id="half">
+      <use href="#rays"/><use href="#rays" transform="rotate(36)"/><use href="#rays" transform="rotate(72)"/>
+      <use href="#rays" transform="rotate(108)"/><use href="#rays" transform="rotate(144)"/>
+    </g>
+    <g id="constellation" fill="#ffe6af">
+      <path d="M0 0 22-28 64-20 101-62 124-48 150-72" stroke="#ffdea4" stroke-opacity=".6" fill="none"/>
+      <circle r="2"/><circle cx="22" cy="-28" r="2.7"/><circle cx="64" cy="-20" r="2"/>
+      <circle cx="101" cy="-62" r="2.5"/><circle cx="124" cy="-48" r="2"/>
+      <use href="#star" transform="translate(150 -72) scale(.67)"/>
+    </g>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h1000v500H0Z"/>
+  <path fill="url(#dust)" d="M0 0h1000v500H0Z"/>
+  <path fill="url(#dust)" opacity=".53" transform="rotate(24 600 300) scale(.69)" d="M-600-600h3000v2500H-600Z"/>
+  <g fill="none" stroke="#a3c6ff" stroke-opacity=".44" stroke-width=".9">
+    <ellipse cx="525" cy="249" rx="292" ry="202" transform="rotate(-21 525 249)"/>
+    <ellipse cx="525" cy="249" rx="315" ry="218" transform="rotate(-21 525 249)" stroke-dasharray="1 7" stroke-width="2"/>
+    <ellipse cx="525" cy="249" rx="525" ry="287" transform="rotate(-19 525 249)"/>
+    <ellipse cx="525" cy="249" rx="535" ry="295" transform="rotate(-19 525 249)" stroke-opacity=".18"/>
+    <path d="M1002 32Q872 240 592 358T-20 446" stroke="#ffdda1"/>
+  </g>
+  <use href="#constellation" transform="translate(273 100) rotate(12)"/>
+  <use href="#constellation" transform="translate(774 336) rotate(9) scale(1.14)"/>
+  <g fill="#fff4ce">
+    <use href="#star" x="689" y="82"/><use href="#star" x="370" y="324"/>
+    <use href="#star" transform="translate(724 289) scale(1.36)"/>
+    <use href="#star" transform="translate(934 95) scale(.72)"/>
+    <use href="#star" transform="translate(589 57) scale(.52)"/>
+    <use href="#star" transform="translate(663 397) scale(.63)"/>
+    <circle cx="889" cy="171" r="3.5"/><circle cx="397" cy="85" r="4"/>
+    <circle cx="397" cy="85" r="8" stroke="#ffebc1" fill="none"/>
+  </g>
+  <g transform="translate(525 249)">
+    <circle r="207" fill="url(#aura)"/>
+    <g stroke="#ffdb88" fill="none">
+      <circle r="87"/><circle r="92" stroke-dasharray="1 4"/>
+      <use href="#half"/><use href="#half" transform="rotate(180)"/>
+      <use href="#half" transform="rotate(3) scale(1.01)" opacity=".46"/>
+      <use href="#half" transform="rotate(183) scale(1.01)" opacity=".46"/>
+    </g>
+    <circle r="81" fill="url(#sun)" stroke="#fff8d5" stroke-width="1.6"/>
+    <g fill="none" stroke="#fff5bf" opacity=".64">
+      <path d="M-68 29Q-14 40 16 16T78 4M-61 39Q-11 47 23 21T77 12M-53 49Q-8 55 30 26T72 20M-43 58Q1 64 34 35T67 30"/>
+    </g>
+  </g>
+  <g transform="translate(799 156)">
+    <circle r="162" fill="url(#halo)"/>
+    <circle r="79" fill="none" stroke="#c3dcff" opacity=".5" stroke-dasharray="2 5"/>
+    <path d="M-2-68A68 68 0 1 0 67 18 58 58 0 0 1-2-68Z" fill="url(#moon)" stroke="#f4fdff"/>
+    <use href="#star" x="28" y="-20" fill="#eaf6ff"/>
+    <use href="#star" transform="translate(47 -45) scale(.42)" fill="#fff2c1"/>
+  </g>
+  <g transform="rotate(-10 780 450)">
+    <ellipse cx="783" cy="908" rx="612" ry="516" fill="none" stroke="#accdff" stroke-width="12" opacity=".06"/>
+    <ellipse cx="783" cy="908" rx="612" ry="518" fill="none" stroke="#8db4ff" stroke-width="2" opacity=".35"/>
+    <ellipse cx="783" cy="908" rx="612" ry="513" fill="url(#planet)" stroke="#90c9ff" stroke-width="1.5"/>
+    <g fill="none" stroke="#618ce1" opacity=".26">
+      <ellipse cx="783" cy="908" rx="612" ry="492"/><ellipse cx="783" cy="908" rx="612" ry="480"/>
+      <ellipse cx="783" cy="908" rx="612" ry="476"/><ellipse cx="783" cy="908" rx="612" ry="458"/>
+    </g>
+  </g>
+</svg>
