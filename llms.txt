@@ -1,0 +1,15 @@
+# Playlist Analyzer
+
+> Local-first video playlist duration calculator, custom playback speed studio (0.25x-16x), study schedule planner, and built-in cinema video player running 100% privately in the browser.
+
+- Canonical URL: https://playlist-analyzer-tool.vercel.app/
+- Sitemap: https://playlist-analyzer-tool.vercel.app/sitemap.xml
+
+## Core Capabilities
+
+- **Local Folder & Playlist Length Calculator**: Drop or pick any folder (including nested subfolders) to compute total and remaining runtime across 14 video formats (`.mp4`, `.m4v`, `.webm`, `.mkv`, `.avi`, `.mov`, `.wmv`, `.flv`, `.mpg`, `.mpeg`, `.ts`, `.m2ts`, `.3gp`, `.ogv`).
+- **yt-dlp Metadata & Local Subtitles**: Automatically reads `.info.json` sidecar files for episode titles, upload dates, channel names, and durations, plus `.vtt` and `.srt` local subtitles.
+- **Custom Speed Studio (0.25x-16x)**: Compares 1x, 1.25x, 1.5x, and 2x side by side, supports `0.05x` fine tuning, custom preset chips, and per-video pinned speed overrides.
+- **Study Planner & Analytics**: Calculates estimated completion dates from daily minutes and active weekdays, or computes required daily time/speed for a target deadline, alongside 30-day activity tracking and streaks.
+- **Built-In Cinema Video Player**: Auto-hiding overlay controls, timestamped bookmarks, per-video notes, Picture-in-Picture, resume timestamps, and CSV/JSON export.
+- **Zero Uploads**: Video files never leave the user's machine; state persists locally in browser IndexedDB (with optional local Python SQLite mode via `server.py`).

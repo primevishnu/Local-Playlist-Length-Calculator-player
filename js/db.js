@@ -948,7 +948,8 @@ const DB = {
     /** Detects whether local SQLite server is alive, loads initial data, and migrates any old localStorage data. */
     async init() {
         let useSqlite = false;
-        if (location.protocol === 'http:' || location.protocol === 'https:') {
+        const isLoopback = ['127.0.0.1', 'localhost', '[::1]', '::1'].includes(location.hostname);
+        if ((location.protocol === 'http:' || location.protocol === 'https:') && isLoopback) {
             try {
                 // Give a newly started local server up to 2.5s to respond before falling back to IndexedDB
                 const ac = new AbortController();

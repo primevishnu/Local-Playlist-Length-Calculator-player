@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+
+Sitemap: https://playlist-analyzer-tool.vercel.app/sitemap.xml

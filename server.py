@@ -1203,12 +1203,19 @@ class TrackerDB:
 def make_handler(db: TrackerDB, index_path: Path):
     LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1", "[::1]"}
     MAX_JSON_BYTES = 64 * 1024 * 1024
-    STATIC_ASSET_RE = re.compile(r"^/(css|js|svg|jpg)/([A-Za-z0-9][A-Za-z0-9._-]*)\.(css|js|svg|jpg)$")
+    STATIC_ASSET_RE = re.compile(r"^/(css|js|svg|jpg|png)/([A-Za-z0-9][A-Za-z0-9._-]*)\.(css|js|svg|jpg|png)$")
     STATIC_MIME = {
         "css": "text/css; charset=utf-8",
         "js": "application/javascript; charset=utf-8",
         "svg": "image/svg+xml",
         "jpg": "image/jpeg",
+        "png": "image/png",
+    }
+    ROOT_STATIC_FILES = {
+        "/site.webmanifest": "application/manifest+json; charset=utf-8",
+        "/robots.txt": "text/plain; charset=utf-8",
+        "/sitemap.xml": "application/xml; charset=utf-8",
+        "/llms.txt": "text/plain; charset=utf-8",
     }
     static_root = index_path.parent.resolve()
 
@@ -1323,8 +1330,19 @@ def make_handler(db: TrackerDB, index_path: Path):
             path, qs = self._parse_url()
             try:
                 if path == "/favicon.ico":
+                    fav_png = (static_root / "png" / "icon-192.png").resolve()
+                    if fav_png.is_relative_to(static_root) and fav_png.is_file():
+                        self._send_bytes(HTTPStatus.OK, "image/png", fav_png.read_bytes())
+                        return
                     self.send_response(HTTPStatus.NO_CONTENT)
                     self.end_headers()
+                    return
+                if path in ROOT_STATIC_FILES:
+                    root_file = (static_root / path.lstrip("/")).resolve()
+                    if not root_file.is_relative_to(static_root) or not root_file.is_file():
+                        self._send_json(HTTPStatus.NOT_FOUND, {"error": "Asset not found"})
+                        return
+                    self._send_bytes(HTTPStatus.OK, ROOT_STATIC_FILES[path], root_file.read_bytes())
                     return
                 if path in ("/", "/index.html"):
                     if not index_path.exists():

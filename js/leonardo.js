@@ -52,6 +52,8 @@ const leonardo = (() => {
                 const image = new Image();
                 image.alt = '';
                 image.draggable = false;
+                image.decoding = 'async';
+                image.fetchPriority = slot === 0 ? 'high' : 'low';
                 image.onload = () => {
                     const ratio = image.naturalWidth / image.naturalHeight;
                     if (ratio > 1.12) {

@@ -3,7 +3,238 @@
     <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <title>Playlist Analyzer</title>
+        <title>Playlist Analyzer — Local Playlist Length Calculator &amp; Player</title>
+        <meta
+            name="description"
+            content="Free video playlist duration calculator, 0.25x–16x playback speed estimator, study schedule planner, and private local video player right in your browser."
+        />
+        <meta
+            name="keywords"
+            content="playlist length calculator, video playlist duration calculator, folder video duration calculator, playback speed calculator, study playlist planner, offline course player, yt-dlp info.json player, local video player, watch time calculator"
+        />
+        <meta
+            name="robots"
+            content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1"
+        />
+        <meta
+            name="googlebot"
+            content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1"
+        />
+        <meta
+            name="bingbot"
+            content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1"
+        />
+        <meta name="author" content="Playlist Analyzer" />
+        <meta name="application-name" content="Playlist Analyzer" />
+        <meta name="mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-title" content="Playlist Analyzer" />
+        <meta name="theme-color" content="#eee4cf" />
+        <meta name="color-scheme" content="light dark" />
+        <link rel="canonical" href="https://playlist-analyzer-tool.vercel.app/" />
+        <link rel="alternate" type="text/plain" title="LLM Documentation" href="llms.txt" />
+
+        <!-- Open Graph -->
+        <meta property="og:type" content="website" />
+        <meta property="og:site_name" content="Playlist Analyzer" />
+        <meta
+            property="og:title"
+            content="Playlist Analyzer — Local Playlist Length Calculator &amp; Player"
+        />
+        <meta
+            property="og:description"
+            content="Calculate total watch time across local video folders at 0.25x–16x speed, plan daily study targets, and watch with saved progress—100% private in your browser."
+        />
+        <meta property="og:url" content="https://playlist-analyzer-tool.vercel.app/" />
+        <meta property="og:locale" content="en_US" />
+        <meta
+            property="og:image"
+            content="https://playlist-analyzer-tool.vercel.app/png/og-preview.png"
+        />
+        <meta
+            property="og:image:secure_url"
+            content="https://playlist-analyzer-tool.vercel.app/png/og-preview.png"
+        />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
+        <meta property="og:image:type" content="image/png" />
+        <meta
+            property="og:image:alt"
+            content="Playlist Analyzer showing video playlist runtime calculations across 1x, 1.25x, 1.5x, and 2x playback speeds with a study schedule planner."
+        />
+
+        <!-- Twitter / X Card -->
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta
+            name="twitter:title"
+            content="Playlist Analyzer — Local Playlist Length Calculator &amp; Player"
+        />
+        <meta
+            name="twitter:description"
+            content="Calculate total watch time across local video folders at 0.25x–16x speed, build a daily study plan, and watch offline with zero uploads."
+        />
+        <meta
+            name="twitter:image"
+            content="https://playlist-analyzer-tool.vercel.app/png/og-preview.png"
+        />
+        <meta
+            name="twitter:image:alt"
+            content="Playlist Analyzer runtime cards at multiple playback speeds and study planner overview."
+        />
+
+        <!-- Icons & Web App Manifest -->
+        <link rel="icon" type="image/svg+xml" href="svg/favicon.svg" />
+        <link rel="icon" type="image/png" sizes="192x192" href="png/icon-192.png" />
+        <link rel="apple-touch-icon" sizes="180x180" href="png/apple-touch-icon.png" />
+        <link rel="manifest" href="site.webmanifest" />
+
+        <!-- Structured Data (Schema.org) -->
+        <script type="application/ld+json">
+            {
+                "@context": "https://schema.org",
+                "@graph": [
+                    {
+                        "@type": "WebSite",
+                        "@id": "https://playlist-analyzer-tool.vercel.app/#website",
+                        "url": "https://playlist-analyzer-tool.vercel.app/",
+                        "name": "Playlist Analyzer",
+                        "inLanguage": "en",
+                        "description": "Local-first video playlist duration calculator, playback speed studio, study schedule planner, and built-in media player."
+                    },
+                    {
+                        "@type": "WebPage",
+                        "@id": "https://playlist-analyzer-tool.vercel.app/#webpage",
+                        "url": "https://playlist-analyzer-tool.vercel.app/",
+                        "name": "Playlist Analyzer — Local Playlist Length Calculator & Player",
+                        "description": "Free video playlist duration calculator, 0.25x–16x playback speed estimator, study schedule planner, and private local video player right in your browser.",
+                        "inLanguage": "en",
+                        "isPartOf": {
+                            "@id": "https://playlist-analyzer-tool.vercel.app/#website"
+                        },
+                        "about": {
+                            "@id": "https://playlist-analyzer-tool.vercel.app/#app"
+                        },
+                        "primaryImageOfPage": {
+                            "@type": "ImageObject",
+                            "url": "https://playlist-analyzer-tool.vercel.app/png/og-preview.png",
+                            "width": 1200,
+                            "height": 630
+                        },
+                        "datePublished": "2026-12-14",
+                        "dateModified": "2026-12-14"
+                    },
+                    {
+                        "@type": "WebApplication",
+                        "@id": "https://playlist-analyzer-tool.vercel.app/#app",
+                        "name": "Playlist Analyzer",
+                        "alternateName": "Local Playlist Length Calculator & Player",
+                        "url": "https://playlist-analyzer-tool.vercel.app/",
+                        "mainEntityOfPage": {
+                            "@id": "https://playlist-analyzer-tool.vercel.app/#webpage"
+                        },
+                        "inLanguage": "en",
+                        "applicationCategory": "MultimediaApplication",
+                        "operatingSystem": "Any (Web Browser), Windows, macOS, Linux",
+                        "browserRequirements": "Requires JavaScript and HTML5 video playback support",
+                        "softwareVersion": "2.0",
+                        "isAccessibleForFree": true,
+                        "keywords": "playlist length calculator, video playlist duration calculator, folder video duration calculator, playback speed calculator, study playlist planner, offline course player, yt-dlp info.json player",
+                        "screenshot": "https://playlist-analyzer-tool.vercel.app/png/og-preview.png",
+                        "image": "https://playlist-analyzer-tool.vercel.app/png/icon-512.png",
+                        "offers": {
+                            "@type": "Offer",
+                            "price": "0",
+                            "priceCurrency": "USD"
+                        },
+                        "featureList": [
+                            "Instant local video folder runtime and duration calculation",
+                            "Playback speed studio from 0.25x to 16x with per-video speed overrides",
+                            "Day-by-day study schedule planner and target finish date calculator",
+                            "Built-in video player with auto-hiding controls, bookmarks, notes, and local subtitles",
+                            "yt-dlp .info.json metadata parsing and duplicate detection",
+                            "Offline browser IndexedDB persistence with CSV and JSON export"
+                        ]
+                    },
+                    {
+                        "@type": "HowTo",
+                        "name": "How to calculate video playlist duration and plan a study schedule",
+                        "step": [
+                            {
+                                "@type": "HowToStep",
+                                "position": 1,
+                                "name": "Open or drop a video folder",
+                                "text": "Select or drag-and-drop any folder of MP4, MKV, WebM, MOV, AVI, or yt-dlp .info.json files. Files stay on your device."
+                            },
+                            {
+                                "@type": "HowToStep",
+                                "position": 2,
+                                "name": "Compare playback speeds",
+                                "text": "View total and remaining watch time at 1x, 1.25x, 1.5x, 2x, or any custom speed from 0.25x to 16x."
+                            },
+                            {
+                                "@type": "HowToStep",
+                                "position": 3,
+                                "name": "Build a study plan and track progress",
+                                "text": "Set daily study minutes or a target deadline, watch inside the cinema player, and save bookmarks, notes, and resume timestamps locally."
+                            }
+                        ]
+                    },
+                    {
+                        "@type": "FAQPage",
+                        "mainEntity": [
+                            {
+                                "@type": "Question",
+                                "name": "How do I calculate the total length of a folder of videos?",
+                                "acceptedAnswer": {
+                                    "@type": "Answer",
+                                    "text": "Click Choose folder or drag and drop any folder (including nested subfolders) onto the drop zone. Playlist Analyzer reads video durations directly in your browser and totals the playlist runtime automatically."
+                                }
+                            },
+                            {
+                                "@type": "Question",
+                                "name": "Can I calculate playlist runtime at 1.25x, 1.5x, 2x, or custom speeds?",
+                                "acceptedAnswer": {
+                                    "@type": "Answer",
+                                    "text": "Yes. The speed studio lets you compare 1x, 1.25x, 1.5x, and 2x side by side, dial in any speed from 0.25x to 16x, save custom preset chips, and pin individual speeds to specific videos."
+                                }
+                            },
+                            {
+                                "@type": "Question",
+                                "name": "Are my videos uploaded to a server?",
+                                "acceptedAnswer": {
+                                    "@type": "Answer",
+                                    "text": "No. Everything runs locally in your browser using HTML5 media probing and IndexedDB storage—no video files or watch history ever leave your device."
+                                }
+                            },
+                            {
+                                "@type": "Question",
+                                "name": "Does it support yt-dlp .info.json metadata and .mkv files?",
+                                "acceptedAnswer": {
+                                    "@type": "Answer",
+                                    "text": "Yes. Playlist Analyzer detects yt-dlp .info.json sidecars for cleaner titles, upload dates, channel names, and durations across 14 video formats including MP4, MKV, WebM, MOV, and AVI."
+                                }
+                            },
+                            {
+                                "@type": "Question",
+                                "name": "How does the study planner calculate my finish date?",
+                                "acceptedAnswer": {
+                                    "@type": "Answer",
+                                    "text": "Enter your daily study minutes, active weekdays, and playback speed to generate a finish date and day-by-day video schedule, or choose a target deadline to calculate the daily pace or speed required."
+                                }
+                            },
+                            {
+                                "@type": "Question",
+                                "name": "Where is my watch progress, notes, and bookmarks saved?",
+                                "acceptedAnswer": {
+                                    "@type": "Answer",
+                                    "text": "Your playlists, resume timestamps, watch sessions, notes, and bookmarks are stored locally in your browser's IndexedDB database and can be exported or backed up as CSV or JSON files at any time."
+                                }
+                            }
+                        ]
+                    }
+                ]
+            }
+        </script>
+
         <!-- Restore the chosen appearance before the first paint. -->
         <script src="js/appearance.js"></script>
         <link rel="stylesheet" href="css/tokens.css" />
@@ -266,8 +497,8 @@
                         <div class="drop-badge"><svg class="i"><use href="#i-layers" /></svg>Local video library</div>
                         <h1><span>Your playlist.</span> <em>Your pace.</em></h1>
                         <p>
-                            Drop a folder of videos here to see your total watch time,
-                            plan your schedule and pick up where you left off.
+                            Calculate total video playlist duration at 0.25×–16× speed,
+                            plan your study schedule, and watch locally with saved progress.
                         </p>
                         <div class="drop-actions">
                             <span class="btn primary">
@@ -294,7 +525,50 @@
                 </div>
                 <section class="look-shelf" aria-labelledby="looks-heading">
                     <h2 id="looks-heading">Choose your look</h2>
-                    <div class="looks" id="looks-home" role="radiogroup" aria-labelledby="looks-heading"></div>
+                    <div class="looks" id="looks-home" role="radiogroup" aria-labelledby="looks-heading">
+                        <label class="look" data-look="leonardo">
+                            <input type="radio" name="looks-home" value="leonardo" checked>
+                            <span class="look-art" aria-hidden="true"></span>
+                            <span class="look-name">Leonardo<small>Art &amp; invention</small></span>
+                            <span class="look-check"><svg class="i"><use href="#i-check"/></svg></span>
+                        </label>
+                        <label class="look" data-look="sistine">
+                            <input type="radio" name="looks-home" value="sistine">
+                            <span class="look-art" aria-hidden="true"></span>
+                            <span class="look-name">Sistine<small>Renaissance</small></span>
+                            <span class="look-check"><svg class="i"><use href="#i-check"/></svg></span>
+                        </label>
+                        <label class="look" data-look="orbit">
+                            <input type="radio" name="looks-home" value="orbit">
+                            <span class="look-art" aria-hidden="true"></span>
+                            <span class="look-name">Orbit<small>Celestial night</small></span>
+                            <span class="look-check"><svg class="i"><use href="#i-check"/></svg></span>
+                        </label>
+                        <label class="look" data-look="afterglow">
+                            <input type="radio" name="looks-home" value="afterglow">
+                            <span class="look-art" aria-hidden="true"></span>
+                            <span class="look-name">Afterglow<small>Cinematic dark</small></span>
+                            <span class="look-check"><svg class="i"><use href="#i-check"/></svg></span>
+                        </label>
+                        <label class="look" data-look="folio">
+                            <input type="radio" name="looks-home" value="folio">
+                            <span class="look-art" aria-hidden="true"></span>
+                            <span class="look-name">Folio<small>Paper &amp; ink</small></span>
+                            <span class="look-check"><svg class="i"><use href="#i-check"/></svg></span>
+                        </label>
+                        <label class="look" data-look="signal">
+                            <input type="radio" name="looks-home" value="signal">
+                            <span class="look-art" aria-hidden="true"></span>
+                            <span class="look-name">Signal<small>Compact dark</small></span>
+                            <span class="look-check"><svg class="i"><use href="#i-check"/></svg></span>
+                        </label>
+                        <label class="look" data-look="pearl">
+                            <input type="radio" name="looks-home" value="pearl">
+                            <span class="look-art" aria-hidden="true"></span>
+                            <span class="look-name">Pearl<small>Classic light</small></span>
+                            <span class="look-check"><svg class="i"><use href="#i-check"/></svg></span>
+                        </label>
+                    </div>
                 </section>
                 <div class="features">
                     <div class="feature">
@@ -321,7 +595,7 @@
                         </div>
                         <div>
                             <b>Flexible playback</b
-                            ><span>Watch at 0.25× to 5× speed.</span>
+                            ><span>Watch at 0.25× to 16× speed.</span>
                         </div>
                     </div>
                     <div class="feature">
@@ -336,6 +610,153 @@
                 </div>
                 <div class="landing-stats" id="landing-stats"></div>
                 <div class="recent" id="recent"></div>
+
+                <section class="seo-guide" aria-labelledby="guide-heading">
+                    <div class="seo-head">
+                        <span class="seo-eyebrow">Local Video Playlist Duration Calculator &amp; Study Suite</span>
+                        <h2 id="guide-heading">
+                            Measure any course or video folder, plan your finish date, and watch offline
+                        </h2>
+                        <p>
+                            Playlist Analyzer is a free, privacy-first web app for students, developers, and self-paced learners.
+                            Drop any local folder of videos to compute exact runtimes at custom playback speeds, organize multi-section
+                            courses, and track every watched episode inside your browser with zero file uploads.
+                        </p>
+                    </div>
+
+                    <div class="seo-steps" aria-label="How Playlist Analyzer works">
+                        <article class="seo-step">
+                            <span class="step-num">01</span>
+                            <h3>Open or drop any video folder</h3>
+                            <p>
+                                Scan nested subfolders containing <code>.mp4</code>, <code>.mkv</code>, <code>.webm</code>,
+                                <code>.mov</code>, <code>.avi</code>, and 14 video formats—plus <code>yt-dlp</code>
+                                <code>.info.json</code> metadata and local <code>.vtt</code>/<code>.srt</code> subtitles.
+                            </p>
+                        </article>
+                        <article class="seo-step">
+                            <span class="step-num">02</span>
+                            <h3>Compare speeds &amp; schedule study days</h3>
+                            <p>
+                                See total and remaining watch time at <strong>1×</strong>, <strong>1.25×</strong>,
+                                <strong>1.5×</strong>, <strong>2×</strong>, or any speed from <strong>0.25× to 16×</strong>,
+                                then generate a day-by-day study schedule or calculate the speed needed for a deadline.
+                            </p>
+                        </article>
+                        <article class="seo-step">
+                            <span class="step-num">03</span>
+                            <h3>Watch &amp; resume with zero uploads</h3>
+                            <p>
+                                Play lectures in the built-in cinema player with auto-hiding controls, timestamped bookmarks,
+                                per-video notes, Picture-in-Picture, range filters, and automatic local persistence.
+                            </p>
+                        </article>
+                    </div>
+
+                    <div class="seo-grid">
+                        <article class="seo-card">
+                            <h3>Custom Speed Studio (0.25×–16×)</h3>
+                            <p>
+                                Adjust global playback speed in <code>0.05×</code> increments, save custom speed chips,
+                                and pin individual overrides per video so dashboard cards and study forecasts stay accurate.
+                            </p>
+                        </article>
+                        <article class="seo-card">
+                            <h3>Course Sections &amp; Range Tools</h3>
+                            <p>
+                                Group episodes by subfolder, flag duplicate video files by size and duration, filter by video
+                                length buckets, or select any <code>#from – #to</code> range to compute watch time or play next.
+                            </p>
+                        </article>
+                        <article class="seo-card">
+                            <h3>Study Analytics &amp; Clean Exports</h3>
+                            <p>
+                                Track daily study streaks with a 30-day activity chart, log external player sessions, and export
+                                your video list, study schedule CSV, plain-text summary, or full JSON database backup.
+                            </p>
+                        </article>
+                    </div>
+
+                    <div class="seo-two">
+                        <article class="seo-card">
+                            <h3>Supported Formats &amp; Sidecars</h3>
+                            <ul class="seo-list">
+                                <li><strong>14 video extensions:</strong> <code>.mp4</code>, <code>.m4v</code>, <code>.webm</code>, <code>.mkv</code>, <code>.avi</code>, <code>.mov</code>, <code>.wmv</code>, <code>.flv</code>, <code>.mpg</code>, <code>.mpeg</code>, <code>.ts</code>, <code>.m2ts</code>, <code>.3gp</code>, <code>.ogv</code></li>
+                                <li><strong>yt-dlp metadata:</strong> Reads <code>.info.json</code> sidecar files for episode titles, uploaders, dates, and exact durations even when a browser cannot decode a container natively.</li>
+                                <li><strong>Subtitles &amp; backups:</strong> Loads local <code>.vtt</code> / <code>.srt</code> captions and exports CSVs with formula-injection protection plus JSON database snapshots.</li>
+                            </ul>
+                        </article>
+                        <article class="seo-card">
+                            <h3>Built for Real Study Workflows</h3>
+                            <ul class="seo-list">
+                                <li><strong>Downloaded YouTube playlists:</strong> Estimate total runtime across hundreds of downloaded lectures at <code>1.25×</code>, <code>1.5×</code>, or <code>2×</code> speed in seconds.</li>
+                                <li><strong>Certification &amp; exam prep:</strong> Pick a deadline in the Study Planner to see the exact daily minutes or playback speed needed to finish on time.</li>
+                                <li><strong>Offline privacy:</strong> Videos never leave your computer; progress, notes, and timestamped bookmarks persist locally in browser IndexedDB.</li>
+                            </ul>
+                        </article>
+                    </div>
+
+                    <div class="seo-faq" aria-labelledby="faq-heading">
+                        <h2 id="faq-heading">Frequently asked questions</h2>
+                        <div class="faq-list">
+                            <details class="faq-item">
+                                <summary>How do I calculate the total length of a folder of videos?</summary>
+                                <p>
+                                    Click <strong>Choose folder</strong> or drag and drop any folder (including nested subfolders)
+                                    onto the drop zone. Playlist Analyzer reads video durations directly in your browser and totals
+                                    the playlist runtime automatically.
+                                </p>
+                            </details>
+                            <details class="faq-item">
+                                <summary>Can I calculate playlist runtime at 1.25x, 1.5x, 2x, or custom speeds?</summary>
+                                <p>
+                                    Yes. The speed studio lets you compare 1x, 1.25x, 1.5x, and 2x side by side, dial in any
+                                    speed from 0.25x to 16x, save custom preset chips, and pin individual speeds to specific videos.
+                                </p>
+                            </details>
+                            <details class="faq-item">
+                                <summary>Are my videos uploaded to a server?</summary>
+                                <p>
+                                    No. Everything runs locally in your browser using HTML5 media probing and IndexedDB
+                                    storage—no video files or watch history ever leave your device.
+                                </p>
+                            </details>
+                            <details class="faq-item">
+                                <summary>Does it support yt-dlp .info.json metadata and .mkv files?</summary>
+                                <p>
+                                    Yes. Playlist Analyzer detects yt-dlp <code>.info.json</code> sidecars for cleaner titles,
+                                    upload dates, channel names, and durations across 14 video formats including MP4, MKV, WebM, MOV, and AVI.
+                                </p>
+                            </details>
+                            <details class="faq-item">
+                                <summary>How does the study planner calculate my finish date?</summary>
+                                <p>
+                                    Enter your daily study minutes, active weekdays, and playback speed to generate a finish date
+                                    and day-by-day video schedule, or choose a target deadline to calculate the daily pace or speed required.
+                                </p>
+                            </details>
+                            <details class="faq-item">
+                                <summary>Where is my watch progress, notes, and bookmarks saved?</summary>
+                                <p>
+                                    Your playlists, resume timestamps, watch sessions, notes, and bookmarks are stored locally in
+                                    your browser's IndexedDB database and can be exported or backed up as CSV or JSON files at any time.
+                                </p>
+                            </details>
+                        </div>
+                    </div>
+
+                    <noscript>
+                        <p class="seo-noscript">
+                            Playlist Analyzer requires JavaScript to read local video durations, calculate speed-adjusted
+                            study schedules, and store watch progress locally in your browser.
+                        </p>
+                    </noscript>
+
+                    <footer class="site-footer">
+                        <span>Playlist Analyzer — Local-first playlist duration calculator, study planner &amp; offline video player.</span>
+                        <span>All video files stay on your device.</span>
+                    </footer>
+                </section>
             </section>
 
             <!-- Loading -->

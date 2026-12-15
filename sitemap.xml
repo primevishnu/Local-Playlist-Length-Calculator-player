@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
+  <url>
+    <loc>https://playlist-analyzer-tool.vercel.app/</loc>
+    <lastmod>2026-12-14</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+    <image:image>
+      <image:loc>https://playlist-analyzer-tool.vercel.app/png/og-preview.png</image:loc>
+      <image:title>Playlist Analyzer — Local Playlist Length Calculator &amp; Player</image:title>
+      <image:caption>Calculate video playlist runtime at 0.25x–16x playback speed, plan daily study goals, and watch offline in your browser.</image:caption>
+    </image:image>
+  </url>
+</urlset>

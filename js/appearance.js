@@ -52,13 +52,15 @@
             }
         };
         for (const group of groups) {
-            group.innerHTML = themes.map(([id, name, detail]) => `
-                <label class="look" data-look="${id}">
-                    <input type="radio" name="${group.id}" value="${id}">
-                    <span class="look-art" aria-hidden="true"></span>
-                    <span class="look-name">${name}<small>${detail}</small></span>
-                    <span class="look-check"><svg class="i"><use href="#i-check"/></svg></span>
-                </label>`).join('');
+            if (!group.children.length) {
+                group.innerHTML = themes.map(([id, name, detail]) => `
+                    <label class="look" data-look="${id}">
+                        <input type="radio" name="${group.id}" value="${id}">
+                        <span class="look-art" aria-hidden="true"></span>
+                        <span class="look-name">${name}<small>${detail}</small></span>
+                        <span class="look-check"><svg class="i"><use href="#i-check"/></svg></span>
+                    </label>`).join('');
+            }
             group.addEventListener('change', e => {
                 const theme = e.target.value;
                 root.dataset.theme = theme;

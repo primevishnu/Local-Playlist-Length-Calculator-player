@@ -1101,3 +1101,148 @@ body.has-data .dash-only {
     display: block;
     animation: fadeUp 0.32s var(--ease);
 }
+
+/* Landing SEO Guide, How-To Steps, FAQ & Footer */
+.seo-guide {
+    margin-top: 44px;
+    padding-top: 34px;
+    border-top: 1px solid var(--border);
+    display: grid;
+    gap: 28px;
+}
+.seo-head {
+    max-width: 760px;
+}
+.seo-eyebrow {
+    display: inline-block;
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 8px;
+}
+.seo-head h2,
+.seo-faq h2 {
+    margin: 0 0 10px;
+    font-family: var(--display, var(--font));
+    font-size: clamp(1.35rem, 2.3vw, 1.85rem);
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    color: var(--text);
+}
+.seo-head p {
+    margin: 0;
+    font-size: 0.96rem;
+    line-height: 1.65;
+    color: var(--text-2);
+}
+.seo-steps,
+.seo-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 14px;
+}
+.seo-two {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 14px;
+}
+.seo-list {
+    margin: 8px 0 0;
+    padding-left: 18px;
+    display: grid;
+    gap: 8px;
+    font-size: 0.87rem;
+    line-height: 1.58;
+    color: var(--text-2);
+}
+.seo-step,
+.seo-card {
+    padding: 18px 20px;
+    border-radius: var(--radius, 14px);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow);
+}
+.step-num {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 0.76rem;
+    font-weight: 800;
+    color: var(--accent);
+    background: var(--accent-soft);
+    padding: 2px 8px;
+    border-radius: 999px;
+    margin-bottom: 10px;
+}
+.seo-step h3,
+.seo-card h3 {
+    margin: 0 0 6px;
+    font-family: var(--display, var(--font));
+    font-size: 1.04rem;
+    font-weight: 700;
+    color: var(--text);
+}
+.seo-step p,
+.seo-card p {
+    margin: 0;
+    font-size: 0.88rem;
+    line-height: 1.6;
+    color: var(--text-2);
+}
+.seo-guide code {
+    font-family: var(--mono);
+    font-size: 0.82em;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: var(--surface-2);
+    color: var(--text);
+}
+.faq-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 12px;
+}
+.faq-item {
+    border-radius: var(--radius, 14px);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow);
+    padding: 14px 18px;
+    transition: border-color 0.2s;
+}
+.faq-item[open] {
+    border-color: var(--border-hi);
+}
+.faq-item summary {
+    cursor: pointer;
+    font-weight: 700;
+    font-size: 0.93rem;
+    color: var(--text);
+    list-style-position: inside;
+}
+.faq-item p {
+    margin: 10px 0 0;
+    font-size: 0.87rem;
+    line-height: 1.6;
+    color: var(--text-2);
+}
+.seo-noscript {
+    padding: 14px 18px;
+    border-radius: var(--radius, 12px);
+    background: var(--warn-soft);
+    border: 1px solid var(--border-hi);
+    color: var(--text);
+    font-size: 0.9rem;
+}
+.site-footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px 18px;
+    padding-top: 18px;
+    border-top: 1px solid var(--border);
+    font-size: 0.82rem;
+    color: var(--muted);
+}
